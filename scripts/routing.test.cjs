@@ -144,6 +144,29 @@ test('initial URL restores special characters and clears selection', async () =>
   assert.deepEqual(h.historyCalls.map(([method]) => method), ['replaceState']);
 });
 
+test('reader file links reuse the selected file preview after its directory loads', async () => {
+  const path = '中文 空格#%/notes.txt';
+  const h = harness(app, `/?${new URLSearchParams({ path: '中文 空格#%', file: path })}`);
+  await h.respond(0, { path: '中文 空格#%', entries: [] });
+  assert.equal(new URL(h.pending[1].url, h.location.origin).searchParams.get('path'), path);
+  await h.respond(1, { name: 'notes.txt', path, preview: 'text', size: 12 });
+  await h.respond(2, { content: 'reader target', characters: 13, lines: 1 });
+  assert.equal(h.run('selected'), path);
+  assert.match(h.node('#details').innerHTML, /reader target/);
+});
+
+test('reader file selection cannot override a newer directory or select outside its parent', async () => {
+  const h = harness(app, '/?path=docs&file=docs%2Fnotes.txt');
+  h.run("load('other')");
+  await h.respond(1, { path: 'other', entries: [] });
+  await h.respond(0, { path: 'docs', entries: [] });
+  assert.equal(h.pending.length, 2);
+  assert.equal(h.run('selected'), '');
+  const outside = harness(app, '/?path=docs&file=other%2Fnotes.txt');
+  await outside.respond(0, { path: 'docs', entries: [] });
+  assert.equal(outside.pending.length, 1);
+});
+
 test('successful navigation pushes history; popstate and reload replace', async () => {
   const h = harness();
   await h.respond(0, { path: '', entries: [] });

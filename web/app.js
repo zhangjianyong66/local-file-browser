@@ -278,4 +278,12 @@ q('#upload').addEventListener('change', async (event) => {
 });
 q('#logout').addEventListener('click', async () => { q('#logout').disabled = true; try { await api('/api/logout', {method:'POST'}); location.assign(loginURL()); } catch (error) { setMessage(error.message, 'is-error'); q('#logout').disabled = false; } });
 window.addEventListener('popstate', () => load(new URL(location.href).searchParams.get('path') || '', 'replace'));
-load(target, 'replace');
+// A reader link can open an existing file preview in its parent directory.
+const initialFile = new URL(location.href).searchParams.get('file');
+const initialLoad = load(target, 'replace');
+const initialRequest = directoryRequest;
+initialLoad.then(() => {
+  if (initialFile && initialRequest === directoryRequest && directoryReady && initialFile.split('/').slice(0, -1).join('/') === current) {
+    show(initialFile, initialFile.split('/').pop());
+  }
+});

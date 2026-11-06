@@ -6,6 +6,7 @@ This is a framework-free embedded frontend:
 web/index.html       authenticated file browser shell
 web/login.html       login page
 web/markdown.html    markdown reader page
+web/markdown.js      standalone reader behavior and resource resolution
 web/app.js           browser state, API calls, and DOM rendering
 web/style.css        shared responsive styles and design tokens
 web/overflow-fix.css narrow overflow adjustments
