@@ -1,0 +1,9 @@
+Markdown reader browser dependencies (served locally; no runtime CDN requests)
+
+Highlight.js 11.11.1, common language browser build
+Source: https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/highlight.min.js
+License: BSD-3-Clause, see highlight.LICENSE
+
+Lucide 0.468.0, UMD browser build
+Source: https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js
+License: ISC, see lucide.LICENSE
