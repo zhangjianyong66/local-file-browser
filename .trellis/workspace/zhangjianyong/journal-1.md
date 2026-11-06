@@ -399,3 +399,38 @@
 ### Next Steps
 
 - 大型文件库出现部分结果提示时，可切换当前项目目录缩小范围。
+
+
+## Session 15: 完成 Markdown 阅读优化并合并主分支
+<!-- trellis-session: v=2 fp=3ab1d61edf3705f0 -->
+
+**Date**: 2026-11-06
+**Task**: 完成 Markdown 阅读优化并合并主分支
+**Branch**: `main`
+
+### Summary
+
+完成桌面与手机 Markdown 阅读优化，提交并合并本地主分支；任务已归档。
+
+### Main Changes
+
+- 整页阅读、响应式目录、代码高亮与复制、主题字号记忆、相对图片及文档链接导航。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `884c05b` | feat(markdown): 优化桌面与手机阅读体验 |
+| `e3c5d04` | merge: 合并 Markdown 阅读优化到主分支 |
+
+### Testing
+
+- [OK] 30 项 Node 行为测试、Go race/vet/build、桌面与手机真实浏览器验收通过。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 尚未推送远程或部署运行服务。

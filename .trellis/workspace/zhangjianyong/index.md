@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 14
-- **Last Active**: 2026-10-29
+- **Total Sessions**: 15
+- **Last Active**: 2026-11-06
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~401 | Active |
+| `journal-1.md` | ~436 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 15 | 2026-11-06 | 完成 Markdown 阅读优化并合并主分支 | `884c05b`, `e3c5d04` | `main` |
 | 14 | 2026-10-29 | 跨目录文件搜索及本地部署 | `e55f95f` | `feat/deep-file-discovery` |
 | 13 | 2026-10-26 | 文件列表排序及本机部署 | `908431d` | `feat/file-list-sorting` |
 | 12 | 2026-10-16 | HTML 网页预览实现与本地部署 | `1ca91b6` | `feat/html-page-preview` |
