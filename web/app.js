@@ -240,6 +240,7 @@ async function show(path, name) {
     else if (data.preview === 'pdf') html += `<iframe class="pdf-preview" title="${esc(data.name)}" src="/api/media?path=${enc(path)}"></iframe>`;
     else html += '<div class="preview-notice"><strong>此文件类型不支持在线预览</strong><span>可以下载文件到本地查看。</span></div>';
     q('#details').innerHTML = `${html}</div>`;
+    if (data.preview === 'markdown') window.MarkdownImages.bind(q('#details .markdown-body'), path);
     q('#back-to-list').addEventListener('click', () => { q('#details-panel').classList.remove('mobile-active'); q('#workspace').classList.remove('mobile-detail'); });
     q('#details-panel').focus({preventScroll: true});
   } catch (error) { if (request !== previewRequest) return; q('#details').innerHTML = `<div class="error-state"><strong>文件加载失败</strong><span>${esc(error.message)}</span><button class="button button-secondary" type="button" id="retry-file">重试</button></div>`; q('#retry-file')?.addEventListener('click', () => show(path, selectedName)); setMessage(error.message, 'is-error'); }

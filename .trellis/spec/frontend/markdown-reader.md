@@ -36,11 +36,12 @@ heading navigation, reading preferences, or file-preview entry URLs.
   collapsible directory. Preserve URL hashes and browser history.
 - Parse `[[note]]`, `[[path/to/note|label]]` and `[[note#heading]]` in the
   backend Markdown inline parser. Escape link labels and URLs; never convert
-  code spans, code blocks or existing link labels. Embeds `![[...]]` and block
-  references `#^...` remain source text. Ordinary Markdown links keep their
-  existing resolution behavior.
+  code spans, code blocks or existing link labels. Image embeds `![[image.png]]`
+  produce safe images; non-image embeds and block references `#^...` remain
+  source text. Ordinary Markdown links keep their existing resolution behavior.
 - Wiki paths are literal filenames, not percent-encoded URI paths. Append
-  `.md` when absent. Paths with directories resolve from the nearest ancestor
+  `.md` for note targets when absent; supported image targets retain their
+  extension and use `/api/media`. Paths with directories resolve from the nearest ancestor
   containing an `.obsidian` directory, discovered inside the browsing root.
   Bare filenames and explicit `./` or `../` references resolve from the note
   directory; without a vault marker, use the note directory. Never scan the
@@ -51,6 +52,19 @@ heading navigation, reading preferences, or file-preview entry URLs.
   standalone reader. A same-document link in the reader becomes a hash link.
   Wiki heading fragments use the same normalization as `headingID`; duplicate
   titles target the first matching heading.
+- Wiki image links and embeds use `data-wikiimage="true"` and a root-bound
+  `/api/media?path=...` URL. `web/markdown-images.js` owns shared resource
+  resolution and image viewing in both standalone and detail previews. Never
+  resolve these marked URLs against the document directory a second time.
+- Images and local image links open an accessible modal with zoom/reset,
+  pointer pan/pinch, original-image link and Escape/close controls. Closing
+  restores focus and page position. Keep unavailable images visibly explained.
+  Image opening supersedes pending file-link navigation, including stale 401
+  responses; an older request must not navigate away from the image modal.
+- Standalone HTML uses `html.markdown-reader-root`; override shared root
+  `overflow-x:hidden` with `clip` on html/body so desktop sticky TOC follows
+  page scrolling. Keep TOC height bounded with its own overflow. Do not apply
+  this override to the file browser. Mobile TOC stays collapsible.
 - Reading theme and size live in localStorage key `file-browser-reader` as
   `{theme: 'light'|'dark'|'system', size: 'small'|'medium'|'large'}`. Default to
   system/medium; invalid or unavailable storage must not prevent reading.
@@ -67,7 +81,9 @@ heading navigation, reading preferences, or file-preview entry URLs.
 | --- | --- |
 | Encoded Chinese, space, `#`, `%` in a filename | Decode once; encode API parameters without losing filename characters |
 | Reference escapes library root, unsafe scheme or encoded separator | Disable local reference; never broaden backend access |
-| Missing image | Visible failure text including useful alt text |
+| Missing image | Visible failure text including useful alt text, including modal failure |
+| Wiki PNG/JPEG image target | Retain image extension, authenticated media URL; click opens modal |
+| Image modal close | Restore trigger focus and page position |
 | Missing file or directory | Visible error, no silent download fallback |
 | Wiki path outside browsing root or unsafe scheme | Disabled text, no active navigation |
 | Wiki filename includes Chinese, spaces or literal `%` | Encode the final query once; preserve the filename |
@@ -90,7 +106,7 @@ the detail preview's 500px internal scrolling area.
 
 ## Tests Required
 
-Run `node --test scripts/markdown.test.cjs scripts/routing.test.cjs` for path
+Run `node --test scripts/markdown.test.cjs scripts/markdown-images.test.cjs scripts/routing.test.cjs` for path
 resolution, invalid references, heading uniqueness, preferences, encoded URLs,
 initial preview selection and stale-request handling. Test desktop and mobile
 layouts, copy outcomes, theme changes, image loading, cross-document hashes
@@ -113,3 +129,9 @@ Wrong: resolve `[[项目/游戏/计划]]` against the index directory, doubling
 
 Correct: resolve the WikiLink against its vault root, encode the final reader
 query once, and preserve its marked URL in the standalone reader.
+
+Wrong: append `.md` to `[[资源/概念稿.png]]`, or give html/body
+`overflow-x:hidden` while expecting page-relative sticky navigation.
+
+Correct: preserve supported image extensions, serve through `/api/media`,
+and use reader-scoped `overflow-x:clip` to preserve the page scroll ancestor.

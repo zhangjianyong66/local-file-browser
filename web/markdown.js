@@ -8,28 +8,7 @@
   function pageURL(page, path, hash = '') {
     return `${page}?${new URLSearchParams({ path })}${hash}`;
   }
-  function resolveReference(reference, currentPath) {
-    const raw = reference.trim();
-    if (!raw) return { kind: 'invalid' };
-    if (raw.startsWith('#')) return { kind: 'anchor', hash: raw };
-    if (/^https?:\/\//i.test(raw) || raw.startsWith('//')) return { kind: 'external', url: raw };
-    if (/^[a-z][a-z\d+.-]*:/i.test(raw) || raw.includes('\\') || /[\u0000-\u001f]/.test(raw)) return { kind: 'invalid' };
-    const hashIndex = raw.indexOf('#');
-    const hash = hashIndex < 0 ? '' : raw.slice(hashIndex);
-    const resource = (hashIndex < 0 ? raw : raw.slice(0, hashIndex)).split('?')[0];
-    if (!resource) return { kind: 'anchor', hash };
-    const parts = resource.startsWith('/') ? [] : currentPath.split('/').slice(0, -1);
-    try {
-      for (const encoded of resource.split('/')) {
-        const part = decodeURIComponent(encoded);
-        if (!part || part === '.') continue;
-        if (part.includes('/') || part.includes('\\') || /[\u0000-\u001f]/.test(part)) return { kind: 'invalid' };
-        if (part === '..') { if (!parts.length) return { kind: 'invalid' }; parts.pop(); }
-        else parts.push(part);
-      }
-    } catch { return { kind: 'invalid' }; }
-    return { kind: 'local', path: parts.join('/'), hash };
-  }
+  const { resolveReference } = typeof module !== 'undefined' && module.exports ? require('./markdown-images.js') : global.MarkdownImages;
   function headingID(text, used) {
     const base = text.trim().toLowerCase().replace(/[^\p{L}\p{N}\p{M}_\s-]/gu, '').replace(/\s/g, '-') || 'section';
     let id = base, suffix = 1;
@@ -156,17 +135,14 @@
         });
         bar.append(label, copy); wrapper.append(bar, pre); pre.tabIndex = 0;
       });
-      body.querySelectorAll('img').forEach((image) => {
-        const result = resolveReference(image.getAttribute('src') || '', path);
-        image.loading = 'lazy'; image.decoding = 'async'; image.referrerPolicy = 'no-referrer';
-        image.addEventListener('error', () => {
-          const notice = document.createElement('span'); notice.className = 'reader-image-error'; notice.textContent = `图片加载失败${image.alt ? `：${image.alt}` : ''}`; image.replaceWith(notice);
-        }, { once: true });
-        if (result.kind === 'local') image.src = pageURL('/api/media', result.path);
-        else if (result.kind !== 'external') { image.removeAttribute('src'); image.dispatchEvent(new Event('error')); }
+      global.MarkdownImages?.bind(body, path);
+      body.querySelectorAll('img.markdown-image-zoom').forEach((image) => {
+        image.addEventListener('click', () => { ++linkRequest; });
+        image.addEventListener('keydown', (event) => { if (event.key === 'Enter' || event.key === ' ') ++linkRequest; });
       });
       body.querySelectorAll('a').forEach((link) => {
         link.addEventListener('click', () => { ++linkRequest; });
+        if (link.getAttribute('data-image-preview') === 'true') return;
         // Wiki links already carry a root-bound reader URL from the server.
         // Resolving them again would treat markdown.html as a note filename.
         if (link.getAttribute('data-wikilink') === 'true') {

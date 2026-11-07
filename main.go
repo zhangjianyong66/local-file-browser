@@ -615,6 +615,11 @@ func (s *server) media(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", mimeFor(info.Name(), false))
+	if strings.EqualFold(filepath.Ext(info.Name()), ".svg") {
+		// SVG images may also be opened as documents. Keep inline styles, but
+		// prevent an original-image tab from running scripts with our origin.
+		w.Header().Set("Content-Security-Policy", "sandbox; script-src 'none'")
+	}
 	w.Header().Set("Content-Disposition", "inline")
 	http.ServeContent(w, r, info.Name(), info.ModTime(), file)
 }

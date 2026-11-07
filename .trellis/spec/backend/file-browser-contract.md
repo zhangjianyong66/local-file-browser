@@ -28,6 +28,7 @@ This project serves local files through an authenticated HTTP interface. Every r
 - HTML previews use a separate read-only token bound to a valid login session. A token never authenticates management APIs; logout revokes it and session expiry invalidates it. Sandboxed documents have opaque origins, so relative resources must not rely on the SameSite login cookie.
 - HTML resource URLs preserve path segments for relative CSS, images, and classic scripts. Open files through `os.Root`, reject directories, and ignore resource query parameters when resolving the file. Encode each URL path segment individually.
 - Preview responses use `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, and CSP `sandbox allow-scripts` without `allow-same-origin`. Restrict scripts/styles/images to local preview resources and inline/data content as appropriate; disable connections, frames, objects, forms, and base overrides. The wrapper iframe also retains `sandbox="allow-scripts"` across navigations.
+- SVG `/api/media` responses include `Content-Security-Policy: sandbox; script-src 'none'`: image rendering remains available, but opening an original SVG must not run scripts or acquire the application origin. Other media retain their existing response behavior.
 - Management `/api/` requests with `Origin: null` or `Sec-Fetch-Site: cross-site` return `403`, including attempts to navigate from a sandboxed document. Ordinary external links to the browser UI remain supported.
 
 ## 4. Validation & Error Matrix
@@ -39,6 +40,7 @@ This project serves local files through an authenticated HTTP interface. Every r
 | Missing path | `404` |
 | Directory passed to a file endpoint | `400` |
 | Unsupported inline/text preview | `415` |
+| SVG media opened directly | Sandbox CSP blocks scripts and same-origin document access |
 | Non-HTML path passed to `/api/html-preview` | `415` |
 | Missing, expired, or revoked preview token | `401` |
 | Preview resource method other than GET/HEAD | `405` |
@@ -63,6 +65,7 @@ This project serves local files through an authenticated HTTP interface. Every r
 - Verify an existing upload name returns `409` without changing the original file.
 - Verify small UTF-8 text and configuration files preview, while binary data and files over 5 MiB do not expose full content.
 - Verify HTML/HTM path encoding, resource MIME and relative paths, GET/HEAD behavior, query handling, root/symlink boundaries, isolation headers, cookie-free token access, token rejection by management APIs, logout and expiry revocation. Verify CSS/images/classic scripts and parent/storage isolation in a real browser when available.
+- Verify SVG media CSP and non-SVG compatibility; use a browser to check SVG image rendering and script isolation when opening the original directly.
 - Run `go test -race ./...`, `go vet ./...`, and `go build ./...`.
 
 ## 7. Wrong vs Correct

@@ -21,7 +21,8 @@ var kindWikiLink = ast.NewNodeKind("WikiLink")
 
 type wikiLink struct {
 	ast.BaseInline
-	label, href string
+	label, href  string
+	image, embed bool
 }
 
 func (n *wikiLink) Kind() ast.NodeKind { return kindWikiLink }
@@ -59,10 +60,16 @@ func (p *wikiLinks) Extend(md goldmark.Markdown) {
 	md.Renderer().AddOptions(renderer.WithNodeRenderers(util.Prioritized(p, 150)))
 }
 
-func (p *wikiLinks) Trigger() []byte { return []byte{'['} }
+func (p *wikiLinks) Trigger() []byte { return []byte{'[', '!'} }
 
 func (p *wikiLinks) Parse(parent ast.Node, block text.Reader, pc parser.Context) ast.Node {
 	line, _ := block.PeekLine()
+	embed := bytes.HasPrefix(line, []byte("![["))
+	offset := 0
+	if embed {
+		offset = 1
+		line = line[1:]
+	}
 	if !bytes.HasPrefix(line, []byte("[[")) || block.PrecendingCharacter() == '!' || pc.IsInLinkLabel() {
 		return nil
 	}
@@ -81,15 +88,19 @@ func (p *wikiLinks) Parse(parent ast.Node, block text.Reader, pc parser.Context)
 	}
 	target, label, hasLabel := strings.Cut(inner, "|")
 	target = strings.TrimSpace(target)
-	// Embeds and block references deliberately remain ordinary source text.
+	// Block references and non-image embeds remain ordinary source text.
 	if target == "" || strings.Contains(target, "#^") {
 		return nil
 	}
 	if !hasLabel {
 		label = target
 	}
-	block.Advance(end + 4)
-	return &wikiLink{label: label, href: p.destination(target)}
+	image := mediaPreviewKind(strings.SplitN(target, "#", 2)[0]) == "image"
+	if embed && !image {
+		return nil
+	}
+	block.Advance(end + 4 + offset)
+	return &wikiLink{label: label, href: p.destination(target), image: image, embed: embed}
 }
 
 func (p *wikiLinks) destination(target string) string {
@@ -121,11 +132,15 @@ func (p *wikiLinks) destination(target string) string {
 		if err != nil {
 			return ""
 		}
-		if !strings.EqualFold(path.Ext(resolved), ".md") {
+		if mediaPreviewKind(resolved) != "image" && !strings.EqualFold(path.Ext(resolved), ".md") {
 			resolved += ".md"
 		}
 	}
-	u := url.URL{Path: "/markdown.html", RawQuery: url.Values{"path": {resolved}}.Encode()}
+	page := "/markdown.html"
+	if mediaPreviewKind(resolved) == "image" {
+		page = "/api/media"
+	}
+	u := url.URL{Path: page, RawQuery: url.Values{"path": {resolved}}.Encode()}
 	if hasHeading {
 		u.Fragment = markdownHeadingID(heading)
 	}
@@ -157,6 +172,10 @@ func (p *wikiLinks) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 		var output string
 		if n.href == "" {
 			output = `<span aria-disabled="true" title="无法访问此链接">` + html.EscapeString(n.label) + `</span>`
+		} else if n.embed {
+			output = `<img data-wikiimage="true" src="` + html.EscapeString(n.href) + `" alt="` + html.EscapeString(n.label) + `">`
+		} else if n.image {
+			output = `<a data-wikiimage="true" href="` + html.EscapeString(n.href) + `">` + html.EscapeString(n.label) + `</a>`
 		} else {
 			output = `<a data-wikilink="true" href="` + html.EscapeString(n.href) + `">` + html.EscapeString(n.label) + `</a>`
 		}

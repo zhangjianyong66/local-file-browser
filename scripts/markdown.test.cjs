@@ -57,7 +57,7 @@ test('new reader links supersede pending navigation and stale authentication res
   class Node {
     constructor(href) { this.href = href; this.events = {}; this.dataset = {}; this.removed = []; this.classList = { toggle() {} }; }
     addEventListener(name, callback) { (this.events[name] ||= []).push(callback); }
-    getAttribute(name) { return name === 'href' ? this.href : name === 'data-wikilink' && this.wiki ? 'true' : null; }
+    getAttribute(name) { return name === 'href' ? this.href : (name === 'data-wikilink' && this.wiki || name === 'data-image-preview' && this.image) ? 'true' : null; }
     setAttribute() {}
     removeAttribute(name) { this.removed.push(name); }
     querySelectorAll() { return []; }
@@ -68,9 +68,12 @@ test('new reader links supersede pending navigation and stale authentication res
     crossWiki.wiki = true;
     const sameWiki = new Node('/markdown.html?path=docs%2Freadme.md#%E5%BD%93%E5%89%8D%E6%A0%87%E9%A2%98');
     sameWiki.wiki = true;
-    const links = [new Node('slow.txt'), new Node('latest.txt'), crossWiki, sameWiki];
+    const image = new Node('/api/media?path=docs%2Fimage.png');
+    image.image = true;
+    const links = [new Node('slow.txt'), new Node('latest.txt'), crossWiki, sameWiki, image];
+    const inlineImage = new Node();
     const body = new Node();
-    body.querySelectorAll = (selector) => selector === 'a' ? links : [];
+    body.querySelectorAll = (selector) => selector === 'a' ? links : selector === 'img.markdown-image-zoom' ? [inlineImage] : [];
     const nodes = new Map();
     const q = (selector) => { if (!nodes.has(selector)) nodes.set(selector, new Node()); return nodes.get(selector); };
     nodes.set('.reader-content .markdown-body', body);
@@ -92,6 +95,7 @@ test('new reader links supersede pending navigation and stale authentication res
       addEventListener() {}, requestAnimationFrame() {},
     };
     context.window = context;
+    vm.runInNewContext(fs.readFileSync(require.resolve('../web/markdown-images.js'), 'utf8'), context);
     vm.runInNewContext(fs.readFileSync(require.resolve('../web/markdown.js'), 'utf8'), context);
     await ready();
     assert.deepEqual(q('#reader').removed, ['role', 'aria-live']);
@@ -103,5 +107,15 @@ test('new reader links supersede pending navigation and stale authentication res
     await pending;
     assert.deepEqual(navigations, ['/?path=docs&file=docs%2Flatest.txt']);
     assert.equal(q('#reader-status').textContent, undefined);
+    // Opening an image is also a newer action: a pending file link must not
+    // navigate away from its modal or redirect the reader to login.
+    for (const openImage of [() => image.click(), () => inlineImage.click(), () => inlineImage.events.keydown[0]({ key: 'Enter' })]) {
+      const beforeImage = links[0].click();
+      await openImage();
+      finishSlow(response({}, staleStatus));
+      await beforeImage;
+      assert.deepEqual(navigations, ['/?path=docs&file=docs%2Flatest.txt']);
+      assert.equal(q('#reader-status').textContent, undefined);
+    }
   }
 });

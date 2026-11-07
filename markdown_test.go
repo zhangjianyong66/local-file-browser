@@ -143,3 +143,59 @@ func TestWikiLinksPreviewAPIAndMissingTarget(t *testing.T) {
 		t.Fatalf("missing target status: %d", missing.StatusCode)
 	}
 }
+
+func TestWikiImages(t *testing.T) {
+	s, root := testServer(t)
+	if err := os.MkdirAll(filepath.Join(root, "vault/.obsidian"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ source, document, wantPath, tag, label string }{
+		{"[[项目/游戏/资源/概念稿.png|视觉概念稿]]", "vault/项目/游戏/索引.md", "vault/项目/游戏/资源/概念稿.png", "a", "视觉概念稿"},
+		{"![[项目/游戏/资源/概念稿.png]]", "vault/项目/游戏/策划.md", "vault/项目/游戏/资源/概念稿.png", "img", "项目/游戏/资源/概念稿.png"},
+		{"![[../a 100%.PNG|<图> & \"别名\"]]", "vault/docs/策划.md", "vault/a 100%.PNG", "img", "&lt;图&gt; &amp; &#34;别名&#34;"},
+		{"[[/资源/a.svg|图]]", "vault/docs/策划.md", "vault/资源/a.svg", "a", "图"},
+		{"![[./a.webp]]", "plain/docs/策划.md", "plain/docs/a.webp", "img", "./a.webp"},
+	} {
+		t.Run(tc.source, func(t *testing.T) {
+			rendered, err := s.renderMarkdown([]byte(tc.source), tc.document)
+			if err != nil {
+				t.Fatal(err)
+			}
+			output := string(rendered)
+			attr := "href"
+			if tc.tag == "img" {
+				attr = "src"
+			}
+			match := regexp.MustCompile(`<` + tc.tag + ` data-wikiimage="true" ` + attr + `="([^"]*)"`).FindStringSubmatch(output)
+			if len(match) != 2 {
+				t.Fatalf("missing image markup: %s", output)
+			}
+			u, err := url.Parse(html.UnescapeString(match[1]))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if u.Path != "/api/media" || u.Query().Get("path") != tc.wantPath {
+				t.Fatalf("wrong image destination: %s", u)
+			}
+			if !strings.Contains(output, tc.label) || strings.Contains(output, ".png.md") {
+				t.Fatalf("incorrect output: %s", output)
+			}
+		})
+	}
+	for _, source := range []string{"![[../../outside.png]]", "[[javascript:bad.png]]", "![[//evil.test/a.png]]", "![[a\\b.png]]"} {
+		rendered, err := s.renderMarkdown([]byte(source), "docs/index.md")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(rendered), "src=") || strings.Contains(string(rendered), "href=") {
+			t.Errorf("unsafe image: %s", rendered)
+		}
+	}
+	rendered, err := s.renderMarkdown([]byte("`![[a.png]]`\n\n```\n![[a.png]]\n```\n\n![[note]] ![[note.md]] ![[a.png#^block]] ![[a.png]](ordinary.png)"), "index.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(rendered), "data-wikiimage") {
+		t.Fatalf("converted excluded source: %s", rendered)
+	}
+}
