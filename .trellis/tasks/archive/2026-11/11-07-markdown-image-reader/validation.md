@@ -22,3 +22,10 @@
 - 已使用 reviewed-binary 替换临时测试进程重新验证上述真实图片、桌面/手机目录、触摸缩放、原图访问、焦点与滚动恢复及全部 6 个笔记链接，均通过。
 - 缺失图片正文占位及弹层错误反馈通过。
 - 最终 diff 检查通过。实现已完成；按确认范围保留未提交改动，不执行部署或自动归档提交。
+
+## 本地部署
+用户追加授权后，工作提交为 86c5a33。新构建与独立检查构建 SHA256 相同（b4cf7d3aaaf816dbe5c97d212600e667a9627a0fc7ed09f13d4ea7cf19332002）。
+
+已备份旧进程二进制至 /tmp/markdown-image-deploy.mDfERS/previous-binary，原子替换应用二进制并重启用户级 local-file-browser.service。服务 active/running，本地端口 8080。实际部署服务再次通过真实图片链接、嵌入、详情预览、桌面目录、手机 390/320 布局、真实触摸缩放平移、原图访问、焦点/位置恢复及全部六个笔记链接和历史回退验证，无页面错误。未修改配置与笔记，未推送远程。
+
+回滚：将 previous-binary 复制到项目临时可执行文件，原子替换 local-file-browser 后执行 systemctl --user restart local-file-browser.service。临时备份可能随 /tmp 清理失效。
