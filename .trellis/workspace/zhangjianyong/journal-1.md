@@ -434,3 +434,97 @@
 ### Next Steps
 
 - 尚未推送远程或部署运行服务。
+
+
+## Session 16: 目录快捷路径收藏及本地部署
+<!-- trellis-session: v=2 fp=097a9abbf3ef3cbf -->
+
+**Date**: 2026-11-07
+**Task**: 目录快捷路径收藏及本地部署
+**Branch**: `feat/directory-shortcuts`
+
+### Summary
+
+完成共享目录收藏、快捷跳转、改名与排序；桌面侧栏和手机弹窗适配；备份旧程序并更新用户级本地服务，正式8080端口验证通过。
+
+### Main Changes
+
+- 新增版本化JSON原子存储、认证API和多设备并发冲突处理
+- 提交后替换本地程序并重启local-file-browser用户服务，保留配置与密码，旧程序备份位于/tmp/local-file-browser-deploy.i0WO7v/previous-binary
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `efd9229` | feat(shortcuts): 增加共享目录快捷路径收藏 |
+
+### Testing
+
+- [OK] 37项Node测试及Go race/vet/build通过，桌面和手机交互、跨设备、重启恢复通过
+- [OK] 正式8080服务登录、目录读取、收藏读写、桌面和手机界面验证通过，验证收藏已移除
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 17: Markdown 双链修复及本地部署
+<!-- trellis-session: v=2 fp=0304f4c145475c9a -->
+
+**Date**: 2026-11-07
+**Task**: Markdown 双链修复及本地部署
+**Branch**: `feat/directory-shortcuts`
+
+### Summary
+
+实现 Obsidian 双链、库根路径解析和标题跳转；自动化及实际服务浏览器验收通过，已备份并部署本地用户服务。
+
+### Main Changes
+
+- 支持双链别名、中文路径、省略扩展名、同页与跨文档标题，保留普通 Markdown 和安全边界
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `79f171a` | fix(markdown): 支持 Obsidian 索引双链跳转 |
+
+### Testing
+
+- [OK] go test -race、go vet、Go 构建、37 项 Node 测试、独立复核及实际服务 6 个链接/桌面手机/返回历史通过
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 18: Markdown 图片预览修复及本地部署
+<!-- trellis-session: v=2 fp=cf34ffefe69119f7 -->
+
+**Date**: 2026-11-07
+**Task**: Markdown 图片预览修复及本地部署
+**Branch**: `feat/directory-shortcuts`
+
+### Summary
+
+修复 Obsidian 图片链接、图片嵌入及阅读目录固定，完成共享大图预览并部署至本地 8080 服务。
+
+### Main Changes
+
+- 支持图片双链、嵌入、大图缩放与手机触摸，关闭恢复焦点与阅读位置
+- 恢复阅读页目录 sticky，修复旧导航请求竞态并隔离 SVG 原图脚本
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `86c5a33` | fix(markdown): 修复图片预览与目录固定滚动 |
+
+### Testing
+
+- [OK] Go race/vet/build、Node 39 项及独立检查通过
+- [OK] 部署后真实文档桌面及手机、触摸缩放、详情预览和六个笔记链接回归通过
+
+### Status
+
+[OK] **Completed**

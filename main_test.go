@@ -19,7 +19,7 @@ import (
 func testServer(t *testing.T) (*server, string) {
 	t.Helper()
 	root := t.TempDir()
-	s, err := newServer(config{root: root, password: "secret"})
+	s, err := newServer(config{root: root, password: "secret", shortcutsFile: filepath.Join(t.TempDir(), "shortcuts.json")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -641,4 +641,37 @@ func TestHTMLPreviewPathAndMethodBoundaries(t *testing.T) {
 		t.Fatalf("expired session preview: %d", r.StatusCode)
 	}
 	r.Body.Close()
+}
+
+func TestMediaSVGSandbox(t *testing.T) {
+	s, root := testServer(t)
+	for _, name := range []string{"image.svg", "upper.SVG", "image.png"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte("image"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ts := httptest.NewServer(s.routes())
+	defer ts.Close()
+	c := clientFor(t, ts)
+	unauthenticated := get(t, c, ts.URL+"/api/media?path=image.svg")
+	unauthenticated.Body.Close()
+	if unauthenticated.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated SVG status: %d", unauthenticated.StatusCode)
+	}
+	login(t, c, ts.URL)
+	for _, name := range []string{"image.svg", "upper.SVG", "image.png"} {
+		response := get(t, c, ts.URL+"/api/media?path="+name)
+		response.Body.Close()
+		if response.StatusCode != http.StatusOK {
+			t.Fatalf("%s: %d", name, response.StatusCode)
+		}
+		csp := response.Header.Get("Content-Security-Policy")
+		if strings.EqualFold(filepath.Ext(name), ".svg") {
+			if csp != "sandbox; script-src 'none'" {
+				t.Errorf("SVG isolation missing: %q", csp)
+			}
+		} else if csp != "" {
+			t.Errorf("non-SVG media changed: %q", csp)
+		}
+	}
 }

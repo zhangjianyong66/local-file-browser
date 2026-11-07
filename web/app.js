@@ -12,6 +12,7 @@ let searchRequest = 0;
 let searchController;
 let searchActive = false;
 let submittedQuery = '';
+let shortcuts;
 function directoryURL(path) {
   const url = new URL('/', location.origin);
   if (path) url.searchParams.set('path', path);
@@ -160,7 +161,8 @@ function renderList(entries) {
   entries = sortedEntries(entries);
   q('#entry-count').textContent = `${entries.length} 项`;
   if (!entries.length) { q('#listing').innerHTML = '<div class="empty-list"><strong>此目录为空</strong><span>可以从右上角上传文件。</span></div>'; return; }
-  q('#listing').innerHTML = entries.map((entry) => `<a class="file-row ${selected === entry.path ? 'is-selected' : ''}" href="#" data-path="${esc(entry.path)}" data-dir="${entry.dir}" aria-current="${selected === entry.path ? 'true' : 'false'}"><span class="file-name">${icon(entry.dir ? 'folder' : 'file')}<span class="file-label">${esc(entry.name)}</span></span><span class="file-size">${entry.dir ? '—' : fmtBytes(entry.size)}</span><span class="file-date">${fmtDate(entry.modified)}</span><span class="file-mime">${esc(entry.dir ? '目录' : entry.mime)}</span></a>`).join('');
+  q('#listing').innerHTML = entries.map((entry) => `${entry.dir ? '<div class="directory-row">' : ''}<a class="file-row ${selected === entry.path ? 'is-selected' : ''}" href="#" data-path="${esc(entry.path)}" data-dir="${entry.dir}" aria-current="${selected === entry.path ? 'true' : 'false'}"><span class="file-name">${icon(entry.dir ? 'folder' : 'file')}<span class="file-label">${esc(entry.name)}</span></span><span class="file-size">${entry.dir ? '—' : fmtBytes(entry.size)}</span><span class="file-date">${fmtDate(entry.modified)}</span><span class="file-mime">${esc(entry.dir ? '目录' : entry.mime)}</span></a>${entry.dir ? `<button class="button button-ghost shortcut-icon directory-shortcut" type="button" data-shortcut-add="${esc(entry.path)}" title="收藏目录" aria-label="收藏目录 ${esc(entry.name)}" disabled><i data-lucide="star" aria-hidden="true"></i></button></div>` : ''}`).join('');
+  shortcuts?.bindListing();
   q('#listing').querySelectorAll('.file-row').forEach((row) => row.addEventListener('click', (event) => {
     event.preventDefault();
     if (row.dataset.dir === 'true') { load(row.dataset.path); return; }
@@ -175,6 +177,7 @@ async function load(path = '', navigation = 'push') {
   ++previewRequest;
   target = path;
   directoryReady = false;
+  shortcuts?.setDirectory(path, 'loading');
   currentEntries = [];
   q('#sort-order').disabled = true;
   selected = ''; selectedName = '';
@@ -202,12 +205,14 @@ async function load(path = '', navigation = 'push') {
     q('#upload').disabled = isUploading;
     breadcrumbs();
     renderList(currentEntries);
+    shortcuts?.setDirectory(current, 'ready');
     q('#details').innerHTML = '<div class="details-empty"><div class="empty-icon" aria-hidden="true">◌</div><h2 id="details-title">选择一个文件</h2><p>从左侧目录选择文件，在这里查看信息和预览。</p></div>';
     setMessage('');
   } catch (error) {
     if (request !== directoryRequest) return;
     history.replaceState(null, '', directoryURL(target));
-    q('#listing').innerHTML = `<div class="error-state"><strong>目录读取失败</strong><span>${esc(error.message)}</span><button class="button button-secondary" type="button" id="retry">重试</button><button class="button button-secondary" type="button" id="return-root">返回根目录</button></div>`;
+    q('#listing').innerHTML = `<div class="error-state"><strong>目录读取失败</strong><span>${esc(error.message)}</span><button class="button button-secondary" type="button" id="retry">重试</button><button class="button button-secondary" type="button" id="return-root">返回根目录</button><div id="shortcut-failed-actions"></div></div>`;
+    shortcuts?.setDirectory(target, 'failed');
     q('#retry').addEventListener('click', () => load(target, 'replace'));
     q('#return-root').addEventListener('click', () => load(''));
     setMessage(error.message, 'is-error');
@@ -235,6 +240,7 @@ async function show(path, name) {
     else if (data.preview === 'pdf') html += `<iframe class="pdf-preview" title="${esc(data.name)}" src="/api/media?path=${enc(path)}"></iframe>`;
     else html += '<div class="preview-notice"><strong>此文件类型不支持在线预览</strong><span>可以下载文件到本地查看。</span></div>';
     q('#details').innerHTML = `${html}</div>`;
+    if (data.preview === 'markdown') window.MarkdownImages.bind(q('#details .markdown-body'), path);
     q('#back-to-list').addEventListener('click', () => { q('#details-panel').classList.remove('mobile-active'); q('#workspace').classList.remove('mobile-detail'); });
     q('#details-panel').focus({preventScroll: true});
   } catch (error) { if (request !== previewRequest) return; q('#details').innerHTML = `<div class="error-state"><strong>文件加载失败</strong><span>${esc(error.message)}</span><button class="button button-secondary" type="button" id="retry-file">重试</button></div>`; q('#retry-file')?.addEventListener('click', () => show(path, selectedName)); setMessage(error.message, 'is-error'); }
@@ -280,6 +286,7 @@ q('#logout').addEventListener('click', async () => { q('#logout').disabled = tru
 window.addEventListener('popstate', () => load(new URL(location.href).searchParams.get('path') || '', 'replace'));
 // A reader link can open an existing file preview in its parent directory.
 const initialFile = new URL(location.href).searchParams.get('file');
+shortcuts = window.createShortcuts?.({navigate: load, directoryURL, loginURL, esc});
 const initialLoad = load(target, 'replace');
 const initialRequest = directoryRequest;
 initialLoad.then(() => {

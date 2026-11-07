@@ -129,3 +129,32 @@ Run node --test scripts/routing.test.cjs. Cover scope switching, late responses/
 Wrong: rely only on aborting fetch or interpolate raw server paths.
 
 Correct: abort plus version guards, escape output, encode URL parameters and keep preview/parent controls independently accessible.
+
+## Shared Directory Shortcuts
+
+`web/shortcuts.js` exposes `window.createShortcuts` and owns the server snapshot,
+request sequence, write-in-progress state and manager name drafts. `app.js`
+provides navigation, URL and escaping helpers, then reports directory loading,
+success or failure through `setDirectory` and calls `bindListing` after list
+rendering. Keep ordinary directory navigation in `load`; shortcuts must not
+duplicate history, search or preview state transitions.
+
+See `../backend/directory-shortcuts-contract.md` for the API, limits and storage
+contract. Read on initialization, window focus and opening management; do not
+discard unsaved manager drafts. A write invalidates older reads, disables
+duplicate submissions and publishes only the successful authoritative snapshot.
+A 409 must force a fresh snapshot even with drafts present, retain those drafts,
+and ask the user to retry with the new revision. Do not automatically replay it.
+Errors outside the manager must be visible in the ordinary page, including on
+mobile where the sidebar is hidden. Preserve a readable retry action.
+
+Desktop uses a persistent sidebar; mobile uses a modal list and a separate
+management dialog. Closing restores focus and selecting a shortcut closes the
+mobile list before navigation. Folder bookmark controls are siblings of links,
+never nested inside them. A failed bookmarked target keeps its favorite and
+offers removal without requiring the directory to exist.
+
+Run `node --test scripts/*.test.cjs`. Cover stale reads, failed writes, forced
+conflict refresh with drafts, Unicode name validation and editing during focus
+refresh. In a browser, verify list/manager controls, special paths, keyboard
+closing, long names, shared devices, and narrow viewport overflow.

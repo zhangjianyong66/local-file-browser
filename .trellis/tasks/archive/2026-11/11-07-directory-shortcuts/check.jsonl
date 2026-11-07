@@ -1,0 +1,6 @@
+{"file":".trellis/spec/backend/file-browser-contract.md","reason":"检查接口认证和根目录边界"}
+{"file":".trellis/spec/backend/database-guidelines.md","reason":"检查存储兼容和恢复"}
+{"file":".trellis/spec/backend/quality-guidelines.md","reason":"Go 完整检查"}
+{"file":".trellis/spec/frontend/state-management.md","reason":"导航和异步回归"}
+{"file":".trellis/spec/frontend/component-guidelines.md","reason":"转义和键盘交互检查"}
+{"file":".trellis/spec/frontend/quality-guidelines.md","reason":"响应式及浏览器回归"}

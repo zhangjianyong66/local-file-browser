@@ -57,3 +57,9 @@ body {
 .pdf-preview {
   max-width: 100%;
 }
+
+/* Keep the page, rather than a non-scrolling body, as the sticky ancestor. */
+html.markdown-reader-root,
+.markdown-reader-root body {
+  overflow-x: clip;
+}
