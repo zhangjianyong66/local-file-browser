@@ -39,17 +39,19 @@ const (
 var webFS embed.FS
 
 type config struct {
-	root         string
-	listen       string
-	password     string
-	cookieSecure bool
+	root          string
+	listen        string
+	password      string
+	cookieSecure  bool
+	shortcutsFile string
 }
 
 type fileConfig struct {
-	Root         string `json:"root"`
-	Listen       string `json:"listen"`
-	Password     string `json:"password"`
-	CookieSecure *bool  `json:"cookie_secure"`
+	Root          string `json:"root"`
+	Listen        string `json:"listen"`
+	Password      string `json:"password"`
+	CookieSecure  *bool  `json:"cookie_secure"`
+	ShortcutsFile string `json:"shortcuts_file"`
 }
 
 type sessionStore struct {
@@ -64,6 +66,7 @@ type server struct {
 	password     string
 	cookieSecure bool
 	sessions     sessionStore
+	shortcuts    shortcutStore
 }
 
 type entry struct {
@@ -131,6 +134,7 @@ func parseConfigArgs(args, environ []string) (config, error) {
 	rootValue := firstNonEmpty(fileValues.Root, defaultRoot)
 	listenValue := firstNonEmpty(fileValues.Listen, "127.0.0.1:8080")
 	passwordValue := fileValues.Password
+	shortcutsValue := fileValues.ShortcutsFile
 	secureValue := false
 	if fileValues.CookieSecure != nil {
 		secureValue = *fileValues.CookieSecure
@@ -143,6 +147,9 @@ func parseConfigArgs(args, environ []string) (config, error) {
 	}
 	if v, ok := env["FILE_BROWSER_PASSWORD"]; ok {
 		passwordValue = v
+	}
+	if v := env["FILE_BROWSER_SHORTCUTS_FILE"]; v != "" {
+		shortcutsValue = v
 	}
 	if v, ok := env["FILE_BROWSER_COOKIE_SECURE"]; ok {
 		secureValue, err = strconv.ParseBool(v)
@@ -158,13 +165,14 @@ func parseConfigArgs(args, environ []string) (config, error) {
 	listen := set.String("listen", listenValue, "listen address")
 	password := set.String("password", passwordValue, "login password (prefer FILE_BROWSER_PASSWORD)")
 	secure := set.Bool("cookie-secure", secureValue, "set Secure on session cookies (requires HTTPS)")
+	shortcuts := set.String("shortcuts-file", shortcutsValue, "shared directory shortcuts JSON file")
 	if err := set.Parse(args); err != nil {
 		return config{}, err
 	}
 	if *password == "" {
 		return config{}, errors.New("set FILE_BROWSER_PASSWORD or -password")
 	}
-	return config{root: *root, listen: *listen, password: *password, cookieSecure: *secure}, nil
+	return config{root: *root, listen: *listen, password: *password, cookieSecure: *secure, shortcutsFile: *shortcuts}, nil
 }
 
 func configPathFromArgs(args []string) (string, bool) {
@@ -210,6 +218,10 @@ func newServer(cfg config) (*server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resolve root: %w", err)
 	}
+	root, err = filepath.Abs(root)
+	if err != nil {
+		return nil, fmt.Errorf("absolute root: %w", err)
+	}
 	info, err := os.Stat(root)
 	if err != nil {
 		return nil, fmt.Errorf("stat root: %w", err)
@@ -221,7 +233,8 @@ func newServer(cfg config) (*server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open root: %w", err)
 	}
-	return &server{root: root, rootFS: rootFS, password: cfg.password, cookieSecure: cfg.cookieSecure, sessions: sessionStore{sessions: make(map[string]time.Time), previewTokens: make(map[string]string)}}, nil
+	storePath, storeErr := shortcutFilePath(cfg.shortcutsFile, root)
+	return &server{root: root, rootFS: rootFS, password: cfg.password, cookieSecure: cfg.cookieSecure, shortcuts: shortcutStore{file: storePath, pathErr: storeErr}, sessions: sessionStore{sessions: make(map[string]time.Time), previewTokens: make(map[string]string)}}, nil
 }
 
 func (s *server) routes() http.Handler {
@@ -229,6 +242,7 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("/api/login", s.login)
 	mux.HandleFunc("/api/logout", s.logout)
 	mux.HandleFunc("/api/list", s.list)
+	mux.HandleFunc("/api/shortcuts", s.directoryShortcuts)
 	mux.HandleFunc("/api/search", s.search)
 	mux.HandleFunc("/api/info", s.info)
 	mux.HandleFunc("/api/preview", s.preview)

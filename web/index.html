@@ -13,14 +13,20 @@
   <header class="app-header">
     <div class="brand"><span class="brand-mark" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 10 8-6 8 6"/><path d="M6 9v10h12V9"/><path d="M10 19v-6h4v6"/></svg></span><strong>本地文件浏览器</strong></div>
     <nav id="crumb" class="breadcrumbs" aria-label="目录路径"></nav>
+    <button id="shortcuts-toggle" class="button button-ghost shortcut-icon shortcuts-mobile-toggle" type="button" title="快捷路径" aria-label="快捷路径" aria-controls="shortcuts-mobile"><i data-lucide="star" aria-hidden="true"></i></button>
     <button id="logout" class="button button-ghost" type="button" title="退出登录">退出登录</button>
   </header>
   <main id="main-content" class="app-main">
+    <aside class="shortcuts-sidebar" aria-labelledby="shortcuts-title">
+      <div class="shortcuts-heading"><h2 id="shortcuts-title">快捷路径</h2><button class="button button-ghost shortcut-icon" type="button" data-shortcut-manage title="管理快捷路径" aria-label="管理快捷路径"><i data-lucide="settings-2" aria-hidden="true"></i></button></div>
+      <div data-shortcut-list></div>
+    </aside>
+    <div class="browser-content">
     <div id="message" class="message" role="status" aria-live="polite"></div>
     <section class="toolbar" aria-label="目录操作">
       <div>
         <p class="eyebrow">项目文件</p>
-        <h1 id="page-title">根目录</h1>
+        <div class="directory-title"><h1 id="page-title">根目录</h1><button id="shortcut-current" class="button button-ghost shortcut-icon" type="button" title="收藏当前目录" aria-label="收藏当前目录" aria-pressed="false" disabled><i data-lucide="star" aria-hidden="true"></i></button></div>
       </div>
       <label class="button button-primary upload-button" for="upload">
         <span class="upload-icon" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M5 20h14"/></svg></span><span>上传文件</span>
@@ -57,7 +63,20 @@
         </div>
       </section>
     </div>
+    </div>
   </main>
+  <dialog id="shortcuts-mobile" class="shortcuts-dialog" aria-labelledby="shortcuts-mobile-title">
+    <div class="shortcuts-heading"><h2 id="shortcuts-mobile-title">快捷路径</h2><div class="shortcut-actions"><button class="button button-ghost shortcut-icon" type="button" data-shortcut-manage title="管理快捷路径" aria-label="管理快捷路径"><i data-lucide="settings-2" aria-hidden="true"></i></button><button class="button button-ghost shortcut-icon" type="button" data-shortcut-close title="关闭" aria-label="关闭快捷路径"><i data-lucide="x" aria-hidden="true"></i></button></div></div>
+    <div data-shortcut-list></div>
+  </dialog>
+  <dialog id="shortcuts-manager" class="shortcuts-dialog shortcuts-manager" aria-labelledby="shortcuts-manager-title">
+    <div class="shortcuts-heading"><h2 id="shortcuts-manager-title">管理快捷路径</h2><button class="button button-ghost shortcut-icon" type="button" data-shortcut-close title="关闭" aria-label="关闭管理"><i data-lucide="x" aria-hidden="true"></i></button></div>
+    <p id="shortcuts-message" class="shortcut-message" role="status" aria-live="polite"></p>
+    <button id="shortcuts-retry" class="button button-secondary" type="button" hidden>重试</button>
+    <div id="shortcuts-editor"></div>
+  </dialog>
+  <script src="/lucide.min.js"></script>
+  <script src="/shortcuts.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

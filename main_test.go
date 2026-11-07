@@ -19,7 +19,7 @@ import (
 func testServer(t *testing.T) (*server, string) {
 	t.Helper()
 	root := t.TempDir()
-	s, err := newServer(config{root: root, password: "secret"})
+	s, err := newServer(config{root: root, password: "secret", shortcutsFile: filepath.Join(t.TempDir(), "shortcuts.json")})
 	if err != nil {
 		t.Fatal(err)
 	}

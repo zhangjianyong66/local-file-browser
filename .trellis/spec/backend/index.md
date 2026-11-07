@@ -21,6 +21,7 @@ This directory contains guidelines for backend development. Fill in each file wi
 | [Logging Guidelines](./logging-guidelines.md) | Structured logging, log levels | Active |
 | [File Browser Contract](./file-browser-contract.md) | Authenticated file API and root-bound file-system safety | Active |
 | [File Search Contract](./file-search-contract.md) | Filename/path search, budgets and partial results | Active |
+| [Directory Shortcuts Contract](./directory-shortcuts-contract.md) | Shared favorites API, revision conflicts and JSON persistence | Active |
 
 ---
 
