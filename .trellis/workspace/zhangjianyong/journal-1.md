@@ -466,3 +466,33 @@
 ### Status
 
 [OK] **Completed**
+
+
+## Session 17: Markdown 双链修复及本地部署
+<!-- trellis-session: v=2 fp=0304f4c145475c9a -->
+
+**Date**: 2026-11-07
+**Task**: Markdown 双链修复及本地部署
+**Branch**: `feat/directory-shortcuts`
+
+### Summary
+
+实现 Obsidian 双链、库根路径解析和标题跳转；自动化及实际服务浏览器验收通过，已备份并部署本地用户服务。
+
+### Main Changes
+
+- 支持双链别名、中文路径、省略扩展名、同页与跨文档标题，保留普通 Markdown 和安全边界
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `79f171a` | fix(markdown): 支持 Obsidian 索引双链跳转 |
+
+### Testing
+
+- [OK] go test -race、go vet、Go 构建、37 项 Node 测试、独立复核及实际服务 6 个链接/桌面手机/返回历史通过
+
+### Status
+
+[OK] **Completed**
