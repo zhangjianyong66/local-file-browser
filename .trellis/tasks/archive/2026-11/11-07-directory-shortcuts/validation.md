@@ -27,7 +27,11 @@ Trellis 检查代理完成全范围审核并修复手机状态提示、管理重
 
 ## 当前交付状态
 
-功能和规范已完成，分支 feat/directory-shortcuts，用户已确认提交并部署到本地。部署使用现有用户级 local-file-browser.service 和 127.0.0.1:8080，保留原配置与密码，先备份程序再替换并重启，验证结果记入收尾会话。临时预览：http://127.0.0.1:18091，仅使用临时测试目录。
+功能已提交为 efd9229，分支 feat/directory-shortcuts，已按用户新增授权部署到本地。现有用户级 local-file-browser.service 在 127.0.0.1:8080 正常运行，原配置与密码不变。
+
+原运行中的程序从 /proc/1130103/exe 备份到 /tmp/local-file-browser-deploy.i0WO7v/previous-binary；新构建程序经原子替换后重启用户服务，磁盘程序与构建产物 SHA-256 一致。正式服务上验证登录、目录读取、收藏读取/添加/移除、桌面管理窗口及手机展开列表通过，无浏览器错误；临时验证收藏已清理，原收藏条目保持不变。
+
+回滚：将上述 previous-binary 复制为项目目录内的临时文件，原子替换 local-file-browser，再执行 systemctl --user restart local-file-browser.service。备份位于临时目录，不作为长期保留保证。
 
 ## 提交计划
 
