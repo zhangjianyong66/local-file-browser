@@ -434,3 +434,35 @@
 ### Next Steps
 
 - 尚未推送远程或部署运行服务。
+
+
+## Session 16: 目录快捷路径收藏及本地部署
+<!-- trellis-session: v=2 fp=097a9abbf3ef3cbf -->
+
+**Date**: 2026-11-07
+**Task**: 目录快捷路径收藏及本地部署
+**Branch**: `feat/directory-shortcuts`
+
+### Summary
+
+完成共享目录收藏、快捷跳转、改名与排序；桌面侧栏和手机弹窗适配；备份旧程序并更新用户级本地服务，正式8080端口验证通过。
+
+### Main Changes
+
+- 新增版本化JSON原子存储、认证API和多设备并发冲突处理
+- 提交后替换本地程序并重启local-file-browser用户服务，保留配置与密码，旧程序备份位于/tmp/local-file-browser-deploy.i0WO7v/previous-binary
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `efd9229` | feat(shortcuts): 增加共享目录快捷路径收藏 |
+
+### Testing
+
+- [OK] 37项Node测试及Go race/vet/build通过，桌面和手机交互、跨设备、重启恢复通过
+- [OK] 正式8080服务登录、目录读取、收藏读写、桌面和手机界面验证通过，验证收藏已移除
+
+### Status
+
+[OK] **Completed**
