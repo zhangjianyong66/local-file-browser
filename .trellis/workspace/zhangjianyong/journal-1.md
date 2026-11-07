@@ -496,3 +496,35 @@
 ### Status
 
 [OK] **Completed**
+
+
+## Session 18: Markdown 图片预览修复及本地部署
+<!-- trellis-session: v=2 fp=cf34ffefe69119f7 -->
+
+**Date**: 2026-11-07
+**Task**: Markdown 图片预览修复及本地部署
+**Branch**: `feat/directory-shortcuts`
+
+### Summary
+
+修复 Obsidian 图片链接、图片嵌入及阅读目录固定，完成共享大图预览并部署至本地 8080 服务。
+
+### Main Changes
+
+- 支持图片双链、嵌入、大图缩放与手机触摸，关闭恢复焦点与阅读位置
+- 恢复阅读页目录 sticky，修复旧导航请求竞态并隔离 SVG 原图脚本
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `86c5a33` | fix(markdown): 修复图片预览与目录固定滚动 |
+
+### Testing
+
+- [OK] Go race/vet/build、Node 39 项及独立检查通过
+- [OK] 部署后真实文档桌面及手机、触摸缩放、详情预览和六个笔记链接回归通过
+
+### Status
+
+[OK] **Completed**
