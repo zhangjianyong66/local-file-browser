@@ -8,6 +8,9 @@ heading navigation, reading preferences, or file-preview entry URLs.
 ## Signatures
 
 - `/markdown.html?path=<relative-file>#<heading-id>` opens a reader.
+- Server-rendered Obsidian links use
+  `<a data-wikilink="true" href="/markdown.html?path=...#...">`;
+  the reader must not run document-relative URL resolution on these links.
 - `/?path=<parent-directory>&file=<relative-file>` initially opens an existing
   file preview after the parent listing succeeds.
 - Existing authenticated `/api/info`, `/api/preview`, `/api/media`, `/api/list`
@@ -31,6 +34,23 @@ heading navigation, reading preferences, or file-preview entry URLs.
 - Generate stable, unique heading IDs for Chinese and duplicate headings.
   Desktop navigation marks the current section; mobile selection closes the
   collapsible directory. Preserve URL hashes and browser history.
+- Parse `[[note]]`, `[[path/to/note|label]]` and `[[note#heading]]` in the
+  backend Markdown inline parser. Escape link labels and URLs; never convert
+  code spans, code blocks or existing link labels. Embeds `![[...]]` and block
+  references `#^...` remain source text. Ordinary Markdown links keep their
+  existing resolution behavior.
+- Wiki paths are literal filenames, not percent-encoded URI paths. Append
+  `.md` when absent. Paths with directories resolve from the nearest ancestor
+  containing an `.obsidian` directory, discovered inside the browsing root.
+  Bare filenames and explicit `./` or `../` references resolve from the note
+  directory; without a vault marker, use the note directory. Never scan the
+  whole vault to guess a short filename.
+- A leading `/` in a WikiLink selects the vault root, or the browsing root
+  when no vault marker exists; it never selects the host filesystem root.
+- Wiki links open the reader in the same tab in both file previews and the
+  standalone reader. A same-document link in the reader becomes a hash link.
+  Wiki heading fragments use the same normalization as `headingID`; duplicate
+  titles target the first matching heading.
 - Reading theme and size live in localStorage key `file-browser-reader` as
   `{theme: 'light'|'dark'|'system', size: 'small'|'medium'|'large'}`. Default to
   system/medium; invalid or unavailable storage must not prevent reading.
@@ -49,6 +69,8 @@ heading navigation, reading preferences, or file-preview entry URLs.
 | Reference escapes library root, unsafe scheme or encoded separator | Disable local reference; never broaden backend access |
 | Missing image | Visible failure text including useful alt text |
 | Missing file or directory | Visible error, no silent download fallback |
+| Wiki path outside browsing root or unsafe scheme | Disabled text, no active navigation |
+| Wiki filename includes Chinese, spaces or literal `%` | Encode the final query once; preserve the filename |
 | No headings / duplicate headings | Empty-directory message / distinct stable anchors |
 | Unknown language or oversized code | Readable original code without highlighting |
 | Clipboard denied or unavailable | Visible failure with manual-copy guidance |
@@ -73,6 +95,10 @@ resolution, invalid references, heading uniqueness, preferences, encoded URLs,
 initial preview selection and stale-request handling. Test desktop and mobile
 layouts, copy outcomes, theme changes, image loading, cross-document hashes
 and history in a browser against a newly built binary (assets are Go-embedded).
+Run `go test -race ./...` for WikiLink parsing, vault discovery, output escaping,
+code exclusions, traversal/symlink boundaries and preview integration. Verify
+real index links and preview-to-reader navigation with browser back on mobile
+and desktop.
 
 ## Wrong vs Correct
 
@@ -81,3 +107,9 @@ set a global `.markdown-body` layout rule to fix the standalone page.
 
 Correct: resolve within the library, use encoded authenticated media URLs,
 and scope standalone layout to `.markdown-reader`.
+
+Wrong: resolve `[[项目/游戏/计划]]` against the index directory, doubling
+`项目/游戏`, or rewrite a server-generated reader URL a second time.
+
+Correct: resolve the WikiLink against its vault root, encode the final reader
+query once, and preserve its marked URL in the standalone reader.

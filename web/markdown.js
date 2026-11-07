@@ -76,7 +76,14 @@
     }
     function jumpToHash() {
       if (!location.hash) return;
-      try { document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView(); } catch { /* Malformed hashes do not prevent reading. */ }
+      try {
+        const id = decodeURIComponent(location.hash.slice(1));
+        const headings = [...q('.reader-content .markdown-body').querySelectorAll('h1,h2,h3,h4,h5,h6')];
+        // A note title can collide with a reader control id (for example
+        // "Reader Body"). Prefer article headings, including their unique id.
+        const heading = headings.find((node) => node.id === id) || headings.find((node) => headingID(node.textContent, new Set()) === id);
+        (heading || document.getElementById(id))?.scrollIntoView();
+      } catch { /* Malformed hashes do not prevent reading. */ }
     }
     try {
       const info = await api(pageURL('/api/info', path));
@@ -160,6 +167,13 @@
       });
       body.querySelectorAll('a').forEach((link) => {
         link.addEventListener('click', () => { ++linkRequest; });
+        // Wiki links already carry a root-bound reader URL from the server.
+        // Resolving them again would treat markdown.html as a note filename.
+        if (link.getAttribute('data-wikilink') === 'true') {
+          const destination = new URL(link.getAttribute('href'), location.href);
+          if (destination.pathname === '/markdown.html' && destination.searchParams.get('path') === path) link.href = destination.hash || '#';
+          return;
+        }
         const result = resolveReference(link.getAttribute('href') || '', path);
         if (result.kind === 'external') { link.target = '_blank'; link.rel = 'noopener noreferrer'; return; }
         if (result.kind === 'anchor') return;

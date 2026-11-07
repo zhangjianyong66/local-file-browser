@@ -57,14 +57,18 @@ test('new reader links supersede pending navigation and stale authentication res
   class Node {
     constructor(href) { this.href = href; this.events = {}; this.dataset = {}; this.removed = []; this.classList = { toggle() {} }; }
     addEventListener(name, callback) { (this.events[name] ||= []).push(callback); }
-    getAttribute(name) { return name === 'href' ? this.href : null; }
+    getAttribute(name) { return name === 'href' ? this.href : name === 'data-wikilink' && this.wiki ? 'true' : null; }
     setAttribute() {}
     removeAttribute(name) { this.removed.push(name); }
     querySelectorAll() { return []; }
     async click() { await Promise.all((this.events.click || []).map((callback) => callback({ preventDefault() {} }))); }
   }
   for (const staleStatus of [200, 401]) {
-    const links = [new Node('slow.txt'), new Node('latest.txt')];
+    const crossWiki = new Node('/markdown.html?path=vault%2F%E4%B8%AD%E6%96%87%20100%25.md#%E6%A0%87%E9%A2%98');
+    crossWiki.wiki = true;
+    const sameWiki = new Node('/markdown.html?path=docs%2Freadme.md#%E5%BD%93%E5%89%8D%E6%A0%87%E9%A2%98');
+    sameWiki.wiki = true;
+    const links = [new Node('slow.txt'), new Node('latest.txt'), crossWiki, sameWiki];
     const body = new Node();
     body.querySelectorAll = (selector) => selector === 'a' ? links : [];
     const nodes = new Map();
@@ -91,6 +95,8 @@ test('new reader links supersede pending navigation and stale authentication res
     vm.runInNewContext(fs.readFileSync(require.resolve('../web/markdown.js'), 'utf8'), context);
     await ready();
     assert.deepEqual(q('#reader').removed, ['role', 'aria-live']);
+    assert.equal(crossWiki.href, '/markdown.html?path=vault%2F%E4%B8%AD%E6%96%87%20100%25.md#%E6%A0%87%E9%A2%98');
+    assert.equal(sameWiki.href, '#%E5%BD%93%E5%89%8D%E6%A0%87%E9%A2%98');
     const pending = links[0].click();
     await links[1].click();
     finishSlow(response({}, staleStatus));

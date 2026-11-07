@@ -24,9 +24,6 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
-
-	"github.com/yuin/goldmark"
-	"github.com/yuin/goldmark/extension"
 )
 
 const (
@@ -588,12 +585,12 @@ func (s *server) preview(w http.ResponseWriter, r *http.Request) {
 	}
 	text := string(data)
 	if kind == "markdown" {
-		var rendered bytes.Buffer
-		if err := goldmark.New(goldmark.WithExtensions(extension.Table, extension.Strikethrough, extension.TaskList)).Convert(data, &rendered); err != nil {
+		rendered, err := s.renderMarkdown(data, requestPath(r))
+		if err != nil {
 			writeError(w, 500, "render markdown")
 			return
 		}
-		writeJSON(w, 200, map[string]any{"content": text, "html": rendered.String(), "size": len(data), "characters": utf8.RuneCountInString(text), "lines": strings.Count(text, "\n"), "mime": mimeFor(info.Name(), false), "truncated": false})
+		writeJSON(w, 200, map[string]any{"content": text, "html": string(rendered), "size": len(data), "characters": utf8.RuneCountInString(text), "lines": strings.Count(text, "\n"), "mime": mimeFor(info.Name(), false), "truncated": false})
 		return
 	}
 	writeJSON(w, 200, map[string]any{"content": text, "size": len(data), "characters": utf8.RuneCountInString(text), "lines": strings.Count(text, "\n"), "mime": mimeFor(info.Name(), false), "truncated": false})
