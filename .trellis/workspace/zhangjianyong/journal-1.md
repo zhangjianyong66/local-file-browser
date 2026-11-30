@@ -528,3 +528,28 @@
 ### Status
 
 [OK] **Completed**
+
+
+## Session 19: Markdown 阅读页在新标签页打开链接
+<!-- trellis-session: v=2 fp=c8988ad0323036ab -->
+
+**Date**: 2026-11-30
+**Task**: Markdown 阅读页在新标签页打开链接
+**Branch**: `main`
+
+### Summary
+
+确认独立阅读页的外链和跨文档、文件、目录链接使用新标签页，文内锚点和图片弹层在原页操作。
+Topics: [.trellis/spec/frontend/markdown-reader.md](../../spec/frontend/markdown-reader.md)
+
+### Git Commits
+
+(No commits - planning session)
+
+### Testing
+
+- [OK] Go 竞态测试、39 项 Node 测试及 Chrome 桌面和手机尺寸点击验证通过
+
+### Status
+
+[OK] **Completed**

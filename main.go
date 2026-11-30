@@ -248,6 +248,7 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("/api/upload", s.upload)
 	mux.HandleFunc("/api/html-preview", s.htmlPreview)
 	mux.HandleFunc("/html-files/", s.htmlResource)
+	mux.HandleFunc("GET /open", s.openLinkedPath)
 	staticFiles, err := fs.Sub(webFS, "web")
 	if err != nil {
 		panic("embedded web assets are missing: " + err.Error())
@@ -389,6 +390,34 @@ func cleanRelative(value string) (string, error) {
 }
 
 func requestPath(r *http.Request) string { return r.URL.Query().Get("path") }
+
+func (s *server) openLinkedPath(w http.ResponseWriter, r *http.Request) {
+	rel, err := cleanRelative(requestPath(r))
+	if err != nil {
+		writePathError(w, err)
+		return
+	}
+	info, err := s.rootFS.Stat(rel)
+	if err != nil {
+		writePathError(w, err)
+		return
+	}
+	target := url.URL{Path: "/"}
+	query := url.Values{"path": {normalizedPath(rel)}}
+	if !info.IsDir() {
+		switch strings.ToLower(path.Ext(rel)) {
+		case ".md":
+			target.Path = "/markdown.html"
+		case ".html", ".htm":
+			target.Path = "/html.html"
+		default:
+			query.Set("file", rel)
+			query.Set("path", normalizedPath(path.Dir(rel)))
+		}
+	}
+	target.RawQuery = query.Encode()
+	http.Redirect(w, r, target.String(), http.StatusSeeOther)
+}
 
 func (s *server) list(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {

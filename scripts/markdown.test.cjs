@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { preferences, resolveReference, headingID, pageURL, filePreviewURL } = require('../web/markdown.js');
+const { preferences, resolveReference, headingID, pageURL } = require('../web/markdown.js');
 
 test('relative resources resolve from document directory and preserve encoded file names', () => {
   assert.deepEqual(resolveReference('../图片/中文%20%23%25.png?version=2', '资料/章节/readme.md'), { kind: 'local', path: '资料/图片/中文 #%.png', hash: '' });
@@ -39,83 +39,72 @@ test('preferences reject corrupt or outdated values without losing valid setting
   assert.deepEqual(preferences({ theme: 'light' }), { theme: 'light', size: 'medium' });
 });
 
-test('reader and file preview URLs round-trip special paths and anchor', () => {
+test('reader and local link URLs round-trip special paths and anchors', () => {
   const path = '中文 空格/#%.txt';
-  const url = new URL(filePreviewURL(path), 'http://localhost');
-  assert.equal(url.searchParams.get('path'), '中文 空格');
-  assert.equal(url.searchParams.get('file'), path);
-  const reader = new URL(pageURL('/markdown.html', path, '#标题'), 'http://localhost');
-  assert.equal(reader.searchParams.get('path'), path);
-  assert.equal(decodeURIComponent(reader.hash), '#标题');
+  for (const page of ['/open', '/markdown.html']) {
+    const url = new URL(pageURL(page, path, '#标题'), 'http://localhost');
+    assert.equal(url.searchParams.get('path'), path);
+    assert.equal(decodeURIComponent(url.hash), '#标题');
+  }
 });
 
-// Exercise the actual reader click handlers so stale link requests cannot navigate
-// or redirect to login after the user has selected a different destination.
-test('new reader links supersede pending navigation and stale authentication responses', async () => {
+test('standalone reader prepares native new-tab links and keeps in-page navigation', async () => {
   const vm = require('node:vm');
   const fs = require('node:fs');
   class Node {
-    constructor(href) { this.href = href; this.events = {}; this.dataset = {}; this.removed = []; this.classList = { toggle() {} }; }
-    addEventListener(name, callback) { (this.events[name] ||= []).push(callback); }
-    getAttribute(name) { return name === 'href' ? this.href : (name === 'data-wikilink' && this.wiki || name === 'data-image-preview' && this.image) ? 'true' : null; }
-    setAttribute() {}
-    removeAttribute(name) { this.removed.push(name); }
+    constructor(href, attributes = {}) { this.attributes = attributes; this.href = href; this.removed = []; }
+    addEventListener() {}
+    getAttribute(name) { return name === 'href' ? this.href : this.attributes[name]; }
+    setAttribute(name, value) { this.attributes[name] = value; }
+    removeAttribute(name) { this.removed.push(name); if (name === 'href') delete this.href; }
     querySelectorAll() { return []; }
-    async click() { await Promise.all((this.events.click || []).map((callback) => callback({ preventDefault() {} }))); }
   }
-  for (const staleStatus of [200, 401]) {
-    const crossWiki = new Node('/markdown.html?path=vault%2F%E4%B8%AD%E6%96%87%20100%25.md#%E6%A0%87%E9%A2%98');
-    crossWiki.wiki = true;
-    const sameWiki = new Node('/markdown.html?path=docs%2Freadme.md#%E5%BD%93%E5%89%8D%E6%A0%87%E9%A2%98');
-    sameWiki.wiki = true;
-    const image = new Node('/api/media?path=docs%2Fimage.png');
-    image.image = true;
-    const links = [new Node('slow.txt'), new Node('latest.txt'), crossWiki, sameWiki, image];
-    const inlineImage = new Node();
-    const body = new Node();
-    body.querySelectorAll = (selector) => selector === 'a' ? links : selector === 'img.markdown-image-zoom' ? [inlineImage] : [];
-    const nodes = new Map();
-    const q = (selector) => { if (!nodes.has(selector)) nodes.set(selector, new Node()); return nodes.get(selector); };
-    nodes.set('.reader-content .markdown-body', body);
-    const navigations = [];
-    let ready, finishSlow;
-    const response = (data, status = 200) => ({ status, ok: status === 200, json: async () => data });
-    const context = {
-      URL, URLSearchParams, Set, console,
-      document: { documentElement: { dataset: {} }, querySelector: q, querySelectorAll: () => [], addEventListener: (name, callback) => { if (name === 'DOMContentLoaded') ready = callback; }, createElement: () => new Node() },
-      location: { href: 'http://localhost/markdown.html?path=docs/readme.md', hash: '', assign: (url) => navigations.push(url) },
-      localStorage: { getItem: () => null },
-      fetch: async (url) => {
-        const parsed = new URL(url, 'http://localhost');
-        const path = parsed.searchParams.get('path');
-        if (path === 'docs/slow.txt') return new Promise((resolve) => { finishSlow = resolve; });
-        if (parsed.pathname === '/api/preview') return response({ html: '', characters: 0, lines: 0 });
-        return response({ preview: 'markdown', name: 'readme.md', path, size: 1, modified: '2026-01-01' });
-      },
-      addEventListener() {}, requestAnimationFrame() {},
-    };
-    context.window = context;
-    vm.runInNewContext(fs.readFileSync(require.resolve('../web/markdown-images.js'), 'utf8'), context);
-    vm.runInNewContext(fs.readFileSync(require.resolve('../web/markdown.js'), 'utf8'), context);
-    await ready();
-    assert.deepEqual(q('#reader').removed, ['role', 'aria-live']);
-    assert.equal(crossWiki.href, '/markdown.html?path=vault%2F%E4%B8%AD%E6%96%87%20100%25.md#%E6%A0%87%E9%A2%98');
-    assert.equal(sameWiki.href, '#%E5%BD%93%E5%89%8D%E6%A0%87%E9%A2%98');
-    const pending = links[0].click();
-    await links[1].click();
-    finishSlow(response({}, staleStatus));
-    await pending;
-    assert.deepEqual(navigations, ['/?path=docs&file=docs%2Flatest.txt']);
-    assert.equal(q('#reader-status').textContent, undefined);
-    // Opening an image is also a newer action: a pending file link must not
-    // navigate away from its modal or redirect the reader to login.
-    for (const openImage of [() => image.click(), () => inlineImage.click(), () => inlineImage.events.keydown[0]({ key: 'Enter' })]) {
-      const beforeImage = links[0].click();
-      await openImage();
-      finishSlow(response({}, staleStatus));
-      await beforeImage;
-      assert.deepEqual(navigations, ['/?path=docs&file=docs%2Flatest.txt']);
-      assert.equal(q('#reader-status').textContent, undefined);
-    }
+  const wiki = { 'data-wikilink': 'true' };
+  const newTabLinks = [
+    [new Node('next.md#chapter'), '/open?path=docs%2Fnext.md#chapter'],
+    [new Node('other.txt'), '/open?path=docs%2Fother.txt'],
+    [new Node('pages/'), '/open?path=docs%2Fpages'],
+    [new Node('https://example.test/'), 'https://example.test/'],
+    [new Node('/markdown.html?path=vault%2Fnote.md#heading', wiki), '/markdown.html?path=vault%2Fnote.md#heading'],
+  ];
+  const inPageLinks = [
+    [new Node('#chapter'), '#chapter'],
+    [new Node('./readme.md#chapter'), '#chapter'],
+    [new Node('/markdown.html?path=docs%2Freadme.md#chapter', wiki), '#chapter'],
+    [new Node('/api/media?path=docs%2Fimage.png', { 'data-image-preview': 'true' }), '/api/media?path=docs%2Fimage.png'],
+  ];
+  const invalid = new Node('../../outside');
+  const body = new Node();
+  body.querySelectorAll = (selector) => selector === 'a' ? [...newTabLinks, ...inPageLinks].map(([link]) => link).concat(invalid) : [];
+  const nodes = new Map([['.reader-content .markdown-body', body]]);
+  const q = (selector) => { if (!nodes.has(selector)) nodes.set(selector, new Node()); return nodes.get(selector); };
+  let ready;
+  const context = {
+    URL, URLSearchParams,
+    document: { documentElement: { dataset: {} }, querySelector: q, querySelectorAll: () => [], addEventListener: (name, callback) => { if (name === 'DOMContentLoaded') ready = callback; } },
+    location: { href: 'http://localhost/markdown.html?path=docs/readme.md', hash: '' },
+    localStorage: { getItem: () => null },
+    fetch: async (url) => ({
+      ok: true,
+      json: async () => url.startsWith('/api/preview?') ? { html: '', characters: 0, lines: 0 } : { preview: 'markdown', name: 'readme.md', size: 1, modified: '2026-01-01' },
+    }),
+    addEventListener() {}, requestAnimationFrame() {},
+  };
+  context.window = context;
+  for (const file of ['../web/markdown-images.js', '../web/markdown.js']) {
+    vm.runInNewContext(fs.readFileSync(require.resolve(file), 'utf8'), context);
   }
+  await ready();
+  assert.deepEqual(q('#reader').removed, ['role', 'aria-live']);
+  for (const [link, href] of newTabLinks) {
+    assert.equal(link.href, href);
+    assert.equal(link.target, '_blank');
+    assert.equal(link.rel, 'noopener noreferrer');
+  }
+  for (const [link, href] of inPageLinks) {
+    assert.equal(link.href, href);
+    assert.equal(link.target, undefined);
+  }
+  assert.equal(invalid.href, undefined);
+  assert.equal(invalid.getAttribute('aria-disabled'), 'true');
 });

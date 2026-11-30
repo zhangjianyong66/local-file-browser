@@ -11,6 +11,9 @@ heading navigation, reading preferences, or file-preview entry URLs.
 - Server-rendered Obsidian links use
   `<a data-wikilink="true" href="/markdown.html?path=...#...">`;
   the reader must not run document-relative URL resolution on these links.
+- `GET /open?path=<library-relative-path>` is authenticated and redirects to
+  the directory listing, Markdown reader, HTML reader, or file preview based
+  on the target inside the browsing root. Browser redirects retain fragments.
 - `/?path=<parent-directory>&file=<relative-file>` initially opens an existing
   file preview after the parent listing succeeds.
 - Existing authenticated `/api/info`, `/api/preview`, `/api/media`, `/api/list`
@@ -28,9 +31,9 @@ heading navigation, reading preferences, or file-preview entry URLs.
 - Resolve local references from the document directory, decode each path
   segment once, normalize dot segments and encode resulting API query values.
   Leading `/` means the library root. Preserve heading fragments separately.
-- Local images use `/api/media`; Markdown links open the reader in the same
-  tab, directories open listings, other files reuse preview/download behavior.
-  External HTTP(S) links use a new tab with `noopener noreferrer`.
+- In the standalone reader, links to other documents, directories, files and
+  HTTP(S) sites use a new tab with `noopener noreferrer`. Same-document links
+  use the current tab. Local image links open the image modal.
 - Generate stable, unique heading IDs for Chinese and duplicate headings.
   Desktop navigation marks the current section; mobile selection closes the
   collapsible directory. Preserve URL hashes and browser history.
@@ -48,10 +51,12 @@ heading navigation, reading preferences, or file-preview entry URLs.
   whole vault to guess a short filename.
 - A leading `/` in a WikiLink selects the vault root, or the browsing root
   when no vault marker exists; it never selects the host filesystem root.
-- Wiki links open the reader in the same tab in both file previews and the
-  standalone reader. A same-document link in the reader becomes a hash link.
+- Wiki links to other documents open in a new tab in the standalone reader
+  and in the same tab in file previews. A same-document Wiki link in the
+  standalone reader becomes a hash link.
   Wiki heading fragments use the same normalization as `headingID`; duplicate
   titles target the first matching heading.
+  [Earlier WikiLink implementation](../../workspace/zhangjianyong/journal-1.md#session-17-markdown-双链修复及本地部署).
 - Wiki image links and embeds use `data-wikiimage="true"` and a root-bound
   `/api/media?path=...` URL. `web/markdown-images.js` owns shared resource
   resolution and image viewing in both standalone and detail previews. Never
@@ -59,8 +64,6 @@ heading navigation, reading preferences, or file-preview entry URLs.
 - Images and local image links open an accessible modal with zoom/reset,
   pointer pan/pinch, original-image link and Escape/close controls. Closing
   restores focus and page position. Keep unavailable images visibly explained.
-  Image opening supersedes pending file-link navigation, including stale 401
-  responses; an older request must not navigate away from the image modal.
 - Standalone HTML uses `html.markdown-reader-root`; override shared root
   `overflow-x:hidden` with `clip` on html/body so desktop sticky TOC follows
   page scrolling. Keep TOC height bounded with its own overflow. Do not apply
@@ -84,7 +87,7 @@ heading navigation, reading preferences, or file-preview entry URLs.
 | Missing image | Visible failure text including useful alt text, including modal failure |
 | Wiki PNG/JPEG image target | Retain image extension, authenticated media URL; click opens modal |
 | Image modal close | Restore trigger focus and page position |
-| Missing file or directory | Visible error, no silent download fallback |
+| Missing file or directory | Visible error in the destination tab |
 | Wiki path outside browsing root or unsafe scheme | Disabled text, no active navigation |
 | Wiki filename includes Chinese, spaces or literal `%` | Encode the final query once; preserve the filename |
 | No headings / duplicate headings | Empty-directory message / distinct stable anchors |
@@ -108,7 +111,7 @@ the detail preview's 500px internal scrolling area.
 
 Run `node --test scripts/markdown.test.cjs scripts/markdown-images.test.cjs scripts/routing.test.cjs` for path
 resolution, invalid references, heading uniqueness, preferences, encoded URLs,
-initial preview selection and stale-request handling. Test desktop and mobile
+new-tab links, initial preview selection and stale-request handling. Test desktop and mobile
 layouts, copy outcomes, theme changes, image loading, cross-document hashes
 and history in a browser against a newly built binary (assets are Go-embedded).
 Run `go test -race ./...` for WikiLink parsing, vault discovery, output escaping,

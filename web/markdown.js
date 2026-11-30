@@ -16,11 +16,7 @@
     used.add(id);
     return id;
   }
-  function filePreviewURL(path, hash = '') {
-    const query = new URLSearchParams({ path: path.split('/').slice(0, -1).join('/'), file: path });
-    return `/?${query}${hash}`;
-  }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { preferences, resolveReference, headingID, pageURL, filePreviewURL };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { preferences, resolveReference, headingID, pageURL };
   if (typeof document === 'undefined') return;
 
   let settings;
@@ -39,14 +35,11 @@
     const esc = (value) => String(value).replace(/[&<>"']/g, (char) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
     const icon = (name) => `<i data-lucide="${name}" aria-hidden="true"></i>`;
     const bytes = (size) => size < 1024 ? `${size} B` : size < 1048576 ? `${(size / 1024).toFixed(1)} KB` : `${(size / 1048576).toFixed(1)} MB`;
-    let linkRequest = 0;
-    async function api(url, isCurrent = () => true) {
+    async function api(url) {
       const response = await fetch(url);
-      if (!isCurrent()) throw new Error('请求已被新的导航替代');
       if (response.status === 401) { location.assign('/login.html'); throw new Error('登录已过期'); }
       const data = await response.json().catch(() => ({}));
-      if (!isCurrent()) throw new Error('请求已被新的导航替代');
-      if (!response.ok) { const error = new Error(data.error || '请求失败，请稍后重试。'); error.status = response.status; throw error; }
+      if (!response.ok) throw new Error(data.error || '请求失败，请稍后重试。');
       return data;
     }
     function message(text, error = false) {
@@ -136,38 +129,30 @@
         bar.append(label, copy); wrapper.append(bar, pre); pre.tabIndex = 0;
       });
       global.MarkdownImages?.bind(body, path);
-      body.querySelectorAll('img.markdown-image-zoom').forEach((image) => {
-        image.addEventListener('click', () => { ++linkRequest; });
-        image.addEventListener('keydown', (event) => { if (event.key === 'Enter' || event.key === ' ') ++linkRequest; });
-      });
       body.querySelectorAll('a').forEach((link) => {
-        link.addEventListener('click', () => { ++linkRequest; });
         if (link.getAttribute('data-image-preview') === 'true') return;
         // Wiki links already carry a root-bound reader URL from the server.
         // Resolving them again would treat markdown.html as a note filename.
         if (link.getAttribute('data-wikilink') === 'true') {
           const destination = new URL(link.getAttribute('href'), location.href);
-          if (destination.pathname === '/markdown.html' && destination.searchParams.get('path') === path) link.href = destination.hash || '#';
-          return;
+          if (destination.pathname === '/markdown.html' && destination.searchParams.get('path') === path) {
+            link.href = destination.hash || '#';
+            return;
+          }
+        } else {
+          const result = resolveReference(link.getAttribute('href') || '', path);
+          if (result.kind === 'anchor') return;
+          if (result.kind === 'invalid') { link.removeAttribute('href'); link.setAttribute('aria-disabled', 'true'); link.title = '无法访问此链接'; return; }
+          if (result.kind === 'local') {
+            if (result.path === path) {
+              link.href = result.hash || '#';
+              return;
+            }
+            link.href = pageURL('/open', result.path, result.hash);
+          }
         }
-        const result = resolveReference(link.getAttribute('href') || '', path);
-        if (result.kind === 'external') { link.target = '_blank'; link.rel = 'noopener noreferrer'; return; }
-        if (result.kind === 'anchor') return;
-        if (result.kind === 'invalid') { link.removeAttribute('href'); link.setAttribute('aria-disabled', 'true'); link.title = '无法访问此链接'; return; }
-        if (/\.md$/i.test(result.path)) { link.href = pageURL('/markdown.html', result.path, result.hash); return; }
-        link.href = pageURL('/', result.path);
-        link.addEventListener('click', async (event) => {
-          event.preventDefault();
-          const request = linkRequest;
-          const isCurrent = () => request === linkRequest;
-          try {
-            try { await api(pageURL('/api/info', result.path), isCurrent); }
-            catch (error) { if (error.status !== 400) throw error; await api(pageURL('/api/list', result.path), isCurrent); if (isCurrent()) location.assign(pageURL('/', result.path)); return; }
-            if (!isCurrent()) return;
-            if (/\.html?$/i.test(result.path)) location.assign(pageURL('/html.html', result.path, result.hash));
-            else location.assign(filePreviewURL(result.path, result.hash));
-          } catch (error) { if (isCurrent()) message(`无法打开链接：${error.message}`, true); }
-        });
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
       });
       global.lucide?.createIcons();
       requestAnimationFrame(() => { jumpToHash(); updateSection(); });

@@ -13,6 +13,51 @@ import (
 	"testing"
 )
 
+func TestOpenMarkdownLink(t *testing.T) {
+	s, root := testServer(t)
+	if err := os.Mkdir(filepath.Join(root, "资料.html"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []string{"资料.html/笔记 #%.MD", "资料.html/page.HTM", "资料.html/README"} {
+		if err := os.WriteFile(filepath.Join(root, file), []byte("test"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ts := httptest.NewServer(s.routes())
+	defer ts.Close()
+	c := clientFor(t, ts)
+	unauth := get(t, c, ts.URL+"/open?path=README")
+	if unauth.StatusCode != http.StatusSeeOther || unauth.Header.Get("Location") != "/login.html" {
+		t.Fatalf("unexpected unauthenticated response: %d %s", unauth.StatusCode, unauth.Header.Get("Location"))
+	}
+	login(t, c, ts.URL)
+	for _, tc := range []struct {
+		path, page, target, file string
+		status                   int
+	}{
+		{"", "/", "", "", http.StatusSeeOther},
+		{"资料.html", "/", "资料.html", "", http.StatusSeeOther},
+		{"资料.html/笔记 #%.MD", "/markdown.html", "资料.html/笔记 #%.MD", "", http.StatusSeeOther},
+		{"资料.html/page.HTM", "/html.html", "资料.html/page.HTM", "", http.StatusSeeOther},
+		{"资料.html/README", "/", "资料.html", "资料.html/README", http.StatusSeeOther},
+		{"missing", "", "", "", http.StatusNotFound},
+		{"../outside", "", "", "", http.StatusForbidden},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			r := get(t, c, ts.URL+"/open?"+url.Values{"path": {tc.path}}.Encode())
+			if r.StatusCode != tc.status {
+				t.Fatalf("status = %d, want %d", r.StatusCode, tc.status)
+			}
+			if tc.status == http.StatusSeeOther {
+				loc, err := r.Location()
+				if err != nil || loc.Path != tc.page || loc.Query().Get("path") != tc.target || loc.Query().Get("file") != tc.file {
+					t.Fatalf("unexpected destination: %v (%v)", loc, err)
+				}
+			}
+		})
+	}
+}
+
 func wikiDestinations(t *testing.T, rendered string) []*url.URL {
 	t.Helper()
 	matches := regexp.MustCompile(`<a data-wikilink="true" href="([^"]*)">`).FindAllStringSubmatch(rendered, -1)
