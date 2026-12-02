@@ -69,6 +69,11 @@ func TestSearchFileNamesAndPathSuffixes(t *testing.T) {
 			if !reflect.DeepEqual(searchPaths(result), tc.want) {
 				t.Fatalf("got %v want %v", searchPaths(result), tc.want)
 			}
+			for _, e := range result.Entries {
+				if want := filepath.Join(s.root, filepath.FromSlash(e.Path)); e.DiskPath != want {
+					t.Errorf("entry %q diskPath = %q, want %q", e.Path, e.DiskPath, want)
+				}
+			}
 			if result.Truncated || result.Skipped != 0 || result.Query != strings.TrimSpace(tc.query) {
 				t.Fatalf("unexpected result %+v", result)
 			}
@@ -143,12 +148,18 @@ func TestSearchSymlinksAndPartialResults(t *testing.T) {
 	if want := []string{"alias-note.txt", "real/note.txt"}; !reflect.DeepEqual(searchPaths(result), want) {
 		t.Fatalf("got %+v", result)
 	}
+	if got, want := result.Entries[0].DiskPath, filepath.Join(s.root, "alias-note.txt"); got != want {
+		t.Errorf("file link diskPath = %q, want %q", got, want)
+	}
 	if result.Skipped != 2 || result.Truncated {
 		t.Fatalf("partial result %+v", result)
 	}
 	result, err = s.findFiles(context.Background(), "linked-dir", "note", limits)
 	if err != nil || !reflect.DeepEqual(searchPaths(result), []string{"linked-dir/note.txt"}) {
 		t.Fatalf("explicit internal alias: %+v %v", result, err)
+	}
+	if got, want := result.Entries[0].DiskPath, filepath.Join(s.root, "linked-dir", "note.txt"); got != want {
+		t.Errorf("file in linked directory diskPath = %q, want %q", got, want)
 	}
 	ts := httptest.NewServer(s.routes())
 	defer ts.Close()

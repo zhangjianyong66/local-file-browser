@@ -108,15 +108,135 @@ func TestAuthenticationAndDirectoryListing(t *testing.T) {
 	login(t, c, ts.URL)
 	r = get(t, c, ts.URL+"/api/list")
 	defer r.Body.Close()
-	var body struct {
-		Entries []entry `json:"entries"`
+	type listing struct {
+		Path     string  `json:"path"`
+		DiskPath string  `json:"diskPath"`
+		Entries  []entry `json:"entries"`
 	}
+	var body listing
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		t.Fatal(err)
+	}
+	if body.Path != "" || body.DiskPath != s.root {
+		t.Errorf("root listing path = %q, diskPath = %q, want empty path and %q", body.Path, body.DiskPath, s.root)
 	}
 	if len(body.Entries) != 3 || body.Entries[0].Name != "adir" || body.Entries[1].Name != ".hidden" {
 		t.Fatalf("unexpected entries %#v", body.Entries)
 	}
+	if body.Entries[0].DiskPath != "" {
+		t.Errorf("directory diskPath = %q", body.Entries[0].DiskPath)
+	}
+	for _, e := range body.Entries[1:] {
+		if want := filepath.Join(s.root, e.Name); e.Path != e.Name || e.DiskPath != want {
+			t.Errorf("entry %q path = %q, diskPath = %q, want %q and %q", e.Name, e.Path, e.DiskPath, e.Name, want)
+		}
+	}
+	t.Run("linked directory", func(t *testing.T) {
+		const alias = "alias dir"
+		if err := os.Symlink("adir", filepath.Join(root, alias)); err != nil {
+			t.Skipf("symlink unavailable: %v", err)
+		}
+		r := get(t, c, ts.URL+"/api/list?"+url.Values{"path": {alias + "/"}}.Encode())
+		defer r.Body.Close()
+		if r.StatusCode != http.StatusOK {
+			t.Fatalf("status = %d", r.StatusCode)
+		}
+		var got listing
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Fatal(err)
+		}
+		if want := filepath.Join(s.root, alias); got.Path != alias || got.DiskPath != want {
+			t.Errorf("path = %q, diskPath = %q, want %q and %q", got.Path, got.DiskPath, alias, want)
+		}
+	})
+}
+
+func TestResolveDiskPath(t *testing.T) {
+	s, root := testServer(t)
+	const file = "目录 空格#%/ note.txt "
+	writeSearchFile(t, root, file)
+	outside := s.root + "-sibling"
+	writeSearchFile(t, outside, "secret.txt")
+	ts := httptest.NewServer(s.routes())
+	defer ts.Close()
+	c := clientFor(t, ts)
+	diskURL := func(absolute string) string {
+		return ts.URL + "/api/disk-path?" + url.Values{"path": {absolute}}.Encode()
+	}
+	r := get(t, c, diskURL(s.root))
+	r.Body.Close()
+	if r.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated status = %d", r.StatusCode)
+	}
+	login(t, c, ts.URL)
+	r, err := c.Post(diskURL(s.root), "text/plain", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Body.Close()
+	if r.StatusCode != http.StatusMethodNotAllowed {
+		t.Fatalf("POST status = %d", r.StatusCode)
+	}
+
+	type resolved struct {
+		Path string `json:"path"`
+		Dir  bool   `json:"dir"`
+		Name string `json:"name"`
+	}
+	check := func(t *testing.T, absolute string, status int, want resolved) {
+		t.Helper()
+		r := get(t, c, diskURL(absolute))
+		defer r.Body.Close()
+		if r.StatusCode != status {
+			t.Fatalf("status = %d, want %d", r.StatusCode, status)
+		}
+		if status != http.StatusOK {
+			var body struct {
+				Error string `json:"error"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Error == "" {
+				t.Fatalf("error response = %+v, decode error = %v", body, err)
+			}
+			return
+		}
+		var got resolved
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil || got != want {
+			t.Fatalf("response = %+v, want %+v, decode error = %v", got, want, err)
+		}
+	}
+	separator := string(filepath.Separator)
+	for _, tc := range []struct {
+		label    string
+		absolute string
+		status   int
+		want     resolved
+	}{
+		{"root", s.root + separator, 200, resolved{Dir: true, Name: filepath.Base(s.root)}},
+		{"directory", filepath.Join(s.root, "目录 空格#%") + separator, 200, resolved{"目录 空格#%", true, "目录 空格#%"}},
+		{"file", filepath.Join(s.root, filepath.FromSlash(file)), 200, resolved{file, false, " note.txt "}},
+		{"missing", filepath.Join(s.root, "missing.txt"), 404, resolved{}},
+		{"relative", file, 400, resolved{}},
+		{"empty", "", 400, resolved{}},
+		{"NUL", s.root + separator + "\x00", 400, resolved{}},
+		{"parent segment", s.root + separator + ".." + separator + filepath.Base(s.root), 400, resolved{}},
+		{"outside sibling", filepath.Join(outside, "secret.txt"), 403, resolved{}},
+	} {
+		t.Run(tc.label, func(t *testing.T) { check(t, tc.absolute, tc.status, tc.want) })
+	}
+	t.Run("symlinks", func(t *testing.T) {
+		for _, link := range []struct{ name, target string }{
+			{"file-alias.txt", filepath.FromSlash(file)},
+			{"dir-alias", "目录 空格#%"},
+			{"outside-link", outside},
+		} {
+			if err := os.Symlink(link.target, filepath.Join(root, link.name)); err != nil {
+				t.Skipf("symlink unavailable: %v", err)
+			}
+		}
+		check(t, filepath.Join(s.root, "file-alias.txt"), 200, resolved{"file-alias.txt", false, "file-alias.txt"})
+		check(t, filepath.Join(s.root, "dir-alias", " note.txt "), 200, resolved{"dir-alias/ note.txt ", false, " note.txt "})
+		check(t, filepath.Join(s.root, "outside-link", "secret.txt"), 403, resolved{})
+	})
 }
 
 func TestStaticAppIsProtectedAndServedAfterLogin(t *testing.T) {

@@ -18,6 +18,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -69,6 +70,7 @@ type server struct {
 type entry struct {
 	Name     string    `json:"name"`
 	Path     string    `json:"path"`
+	DiskPath string    `json:"diskPath,omitempty"`
 	Dir      bool      `json:"dir"`
 	Size     int64     `json:"size"`
 	Modified time.Time `json:"modified"`
@@ -239,6 +241,7 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("/api/login", s.login)
 	mux.HandleFunc("/api/logout", s.logout)
 	mux.HandleFunc("/api/list", s.list)
+	mux.HandleFunc("/api/disk-path", s.resolveDiskPath)
 	mux.HandleFunc("/api/shortcuts", s.directoryShortcuts)
 	mux.HandleFunc("/api/search", s.search)
 	mux.HandleFunc("/api/info", s.info)
@@ -391,6 +394,43 @@ func cleanRelative(value string) (string, error) {
 
 func requestPath(r *http.Request) string { return r.URL.Query().Get("path") }
 
+func (s *server) resolveDiskPath(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "GET required")
+		return
+	}
+	absolute := requestPath(r)
+	if !filepath.IsAbs(absolute) || !utf8.ValidString(absolute) || strings.ContainsRune(absolute, 0) {
+		writeError(w, http.StatusBadRequest, "invalid absolute disk path")
+		return
+	}
+	// Cleaning a parent segment could change the target when it follows a symlink.
+	if slices.Contains(strings.Split(filepath.ToSlash(absolute), "/"), "..") {
+		writeError(w, http.StatusBadRequest, "disk path cannot contain parent segments")
+		return
+	}
+	local, err := filepath.Rel(s.root, absolute)
+	if err != nil || !filepath.IsLocal(local) {
+		writePathError(w, fs.ErrPermission)
+		return
+	}
+	rel, err := cleanRelative(filepath.ToSlash(local))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "disk path is unsupported by the browser")
+		return
+	}
+	info, err := s.rootFS.Stat(rel)
+	if err != nil {
+		writePathError(w, err)
+		return
+	}
+	name := path.Base(rel)
+	if rel == "." {
+		name = filepath.Base(s.root)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"path": normalizedPath(rel), "dir": info.IsDir(), "name": name})
+}
+
 func (s *server) openLinkedPath(w http.ResponseWriter, r *http.Request) {
 	rel, err := cleanRelative(requestPath(r))
 	if err != nil {
@@ -447,7 +487,7 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			continue
 		} // Never expose unsafe links.
-		result = append(result, makeEntry(rel, info))
+		result = append(result, s.makeEntry(rel, info))
 	}
 	sort.Slice(result, func(i, j int) bool {
 		if result[i].Dir != result[j].Dir {
@@ -455,12 +495,32 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 		}
 		return result[i].Name < result[j].Name
 	})
-	writeJSON(w, 200, map[string]any{"path": normalizedPath(requestPath(r)), "entries": result})
+	writeJSON(w, 200, map[string]any{
+		"path":     normalizedPath(requestPath(r)),
+		"diskPath": s.diskPath(dirPath),
+		"entries":  result,
+	})
 }
 
-func makeEntry(relative string, info fs.FileInfo) entry {
-	return entry{Name: info.Name(), Path: normalizedPath(relative), Dir: info.IsDir(), Size: info.Size(), Modified: info.ModTime(), MIME: mimeFor(info.Name(), info.IsDir())}
+func (s *server) makeEntry(relative string, info fs.FileInfo) entry {
+	e := entry{
+		Name:     info.Name(),
+		Path:     normalizedPath(relative),
+		Dir:      info.IsDir(),
+		Size:     info.Size(),
+		Modified: info.ModTime(),
+		MIME:     mimeFor(info.Name(), info.IsDir()),
+	}
+	if !e.Dir {
+		e.DiskPath = s.diskPath(relative)
+	}
+	return e
 }
+
+func (s *server) diskPath(relative string) string {
+	return filepath.Join(s.root, filepath.FromSlash(relative))
+}
+
 func normalizedPath(p string) string {
 	p = strings.Trim(strings.ReplaceAll(p, "\\", "/"), "/")
 	if p == "." {

@@ -68,7 +68,7 @@ html[data-reader-theme=dark] .markdown-reader .hljs-keyword{color:#dca4ef}html[d
 .app-main:has(.shortcuts-sidebar){width:min(1720px,100%);display:grid;grid-template-columns:200px minmax(0,1fr);gap:28px}
 .browser-content{min-width:0}.shortcuts-sidebar{min-width:0;border-right:1px solid var(--border);padding-right:16px;align-self:start;position:sticky;top:24px;max-height:calc(100dvh - 48px);overflow:auto}
 .shortcuts-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;margin-bottom:8px}.shortcuts-heading h2{margin:0;font-size:15px;overflow-wrap:anywhere}
-.shortcut-icon{width:36px;height:36px;min-height:36px;padding:8px;flex:none}.shortcut-icon svg{width:18px;height:18px;stroke-width:1.8}.shortcut-icon[aria-pressed=true]{color:#a16207;background:#fef9c3}.shortcut-icon[aria-pressed=true] svg{fill:#fde68a}
+.shortcut-icon,.directory-copy-icon{width:36px;height:36px;min-height:36px;padding:8px;flex:none}.shortcut-icon svg,.directory-copy-icon svg{width:18px;height:18px;stroke-width:1.8}.shortcut-icon[aria-pressed=true]{color:#a16207;background:#fef9c3}.shortcut-icon[aria-pressed=true] svg{fill:#fde68a}
 .shortcut-link{display:flex;align-items:start;gap:9px;min-width:0;padding:10px 8px;border-radius:5px;color:var(--text);text-decoration:none;margin-bottom:3px}.shortcut-link>svg{width:17px;height:17px;flex:none;color:#a16207;margin-top:2px}.shortcut-link>span{min-width:0}.shortcut-link strong{display:block;font-size:13px;font-weight:600;overflow-wrap:anywhere}.shortcut-path{display:block;font-size:11px;color:var(--muted);overflow-wrap:anywhere;line-height:1.6}.shortcut-link:hover{background:var(--surface-soft)}.shortcut-link[aria-current]{background:var(--primary-soft);color:var(--primary)}
 .shortcut-empty{display:grid;justify-items:start;gap:12px;padding:18px 8px;margin:0;font-size:13px;color:var(--muted);overflow-wrap:anywhere}.shortcut-empty.is-error{color:var(--danger)}.shortcut-empty .button{font-size:12px;min-height:34px}.directory-title{display:flex;align-items:center;gap:8px;min-width:0}.directory-title h1{overflow-wrap:anywhere;min-width:0}
 .directory-row{position:relative;border-bottom:1px solid #edf1f5}.directory-row .file-row{padding-right:58px;border-bottom:0}.directory-row .file-mime{visibility:hidden}.directory-shortcut{position:absolute;right:10px;top:50%;transform:translateY(-50%)}.directory-shortcut:active{transform:translateY(-50%)}
@@ -93,3 +93,17 @@ html[data-reader-theme=dark] .markdown-reader .hljs-keyword{color:#dca4ef}html[d
 .image-viewer-stage{display:flex;align-items:center;justify-content:center;position:relative;min-height:0;min-width:0;flex:1;overflow:hidden;touch-action:none;user-select:none;cursor:grab}.image-viewer-stage:active{cursor:grabbing}
 .image-viewer-image{display:block;max-width:100%;max-height:100%;object-fit:contain;transform-origin:center;flex:none;pointer-events:none}.image-viewer-status{position:absolute;inset:auto 12px 12px;margin:0;text-align:center;font-size:14px;pointer-events:none}.image-viewer-status:empty{display:none}
 @media(max-width:700px){.image-viewer-toolbar{padding:8px;gap:6px}.image-viewer-title{flex-basis:100%;font-size:12px}.image-viewer-controls{width:100%;justify-content:space-between;gap:4px}.image-viewer-button{font-size:12px;padding:8px}}
+
+.file-menu,.file-copy-status,.file-path-dialog{border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);color:var(--text);box-shadow:0 6px 24px rgb(15 23 42 / 14%)}
+.file-menu{position:fixed;z-index:10;max-width:calc(100vw - 16px);padding:4px}
+.file-menu .button{width:100%;justify-content:flex-start;color:var(--text);font-size:13px}
+.file-menu .button:is(:hover,:focus-visible){background:var(--primary-soft)}
+.file-menu .button svg{width:16px;height:16px;flex:none}
+.file-copy-status{position:fixed;z-index:10;right:16px;bottom:16px;padding:8px 12px;color:var(--success);font-size:13px;pointer-events:none}
+.file-copy-status:empty{border:0;padding:0;box-shadow:none}
+.file-path-dialog{width:min(460px,calc(100% - 24px));padding:16px;max-height:calc(100dvh - 24px)}
+.file-path-dialog::backdrop{background:rgb(15 23 42 / 35%)}
+.file-path-dialog h2{margin:0;font-size:16px}
+.file-path-dialog p{margin:8px 0;font-size:13px;color:var(--muted)}
+.file-path-text{margin:0;padding:10px;background:var(--surface-soft);border:1px solid var(--border);border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+.file-path-dialog form{display:flex;justify-content:flex-end;margin-top:12px}

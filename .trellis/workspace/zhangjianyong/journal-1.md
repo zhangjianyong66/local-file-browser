@@ -553,3 +553,45 @@ Topics: [.trellis/spec/frontend/markdown-reader.md](../../spec/frontend/markdown
 ### Status
 
 [OK] **Completed**
+
+
+## Session 20: 复制和打开库内磁盘路径
+<!-- trellis-session: v=2 fp=c3672d02f215fd4e -->
+
+**Date**: 2026-12-02
+**Task**: 复制和打开库内磁盘路径
+**Branch**: `main`
+
+### Summary
+
+文件列表和搜索结果支持复制服务端绝对路径；在搜索框提交完整路径可进入目录或打开文件，库内符号链接保留浏览时的名称。
+Topics: [.trellis/spec/backend/file-browser-contract.md](../../spec/backend/file-browser-contract.md)
+
+### Git Commits
+
+(No commits - planning session)
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 21: 文件新标签页与当前目录路径复制
+<!-- trellis-session: v=2 fp=fbbf5083f6db93cc -->
+
+**Date**: 2026-12-02
+**Task**: 文件新标签页与当前目录路径复制
+**Branch**: `main`
+
+### Summary
+
+已确认文件与目录的标签页行为和当前目录复制入口，并在本地服务验证。
+Topics: [.trellis/spec/backend/file-browser-contract.md](../../spec/backend/file-browser-contract.md)
+
+### Git Commits
+
+(No commits - planning session)
+
+### Status
+
+[OK] **Completed**

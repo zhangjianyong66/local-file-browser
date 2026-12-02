@@ -26,17 +26,21 @@
     <section class="toolbar" aria-label="目录操作">
       <div>
         <p class="eyebrow">项目文件</p>
-        <div class="directory-title"><h1 id="page-title">根目录</h1><button id="shortcut-current" class="button button-ghost shortcut-icon" type="button" title="收藏当前目录" aria-label="收藏当前目录" aria-pressed="false" disabled><i data-lucide="star" aria-hidden="true"></i></button></div>
+        <div class="directory-title">
+          <h1 id="page-title">根目录</h1>
+          <button id="copy-directory-path" class="button button-ghost directory-copy-icon" type="button" title="复制当前目录磁盘路径" aria-label="复制当前目录磁盘路径" disabled><i data-lucide="copy" aria-hidden="true"></i></button>
+          <button id="shortcut-current" class="button button-ghost shortcut-icon" type="button" title="收藏当前目录" aria-label="收藏当前目录" aria-pressed="false" disabled><i data-lucide="star" aria-hidden="true"></i></button>
+        </div>
       </div>
       <label class="button button-primary upload-button" for="upload">
         <span class="upload-icon" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M5 20h14"/></svg></span><span>上传文件</span>
         <input id="upload" type="file">
       </label>
     </section>
-    <form id="search-form" class="search-bar" role="search" aria-label="文件搜索">
-      <label class="search-field" for="search-query"><span class="sr-only">文件名或相对路径</span><input id="search-query" type="search" placeholder="文件名或相对路径" autocomplete="off" maxlength="4096" disabled></label>
+    <form id="search-form" class="search-bar" role="search" aria-label="搜索文件或打开磁盘路径">
+      <label class="search-field" for="search-query"><span class="sr-only">搜索文件名或相对路径，或输入完整磁盘路径打开文件或目录</span><input id="search-query" type="search" placeholder="搜索文件，或输入完整磁盘路径" autocomplete="off" maxlength="4096" disabled></label>
       <select id="search-scope" aria-label="搜索范围" disabled><option value="all">整个文件库</option><option value="current">当前目录及子目录</option></select>
-      <button id="search-submit" class="button button-primary search-icon-button" type="submit" aria-label="搜索文件" title="搜索文件" disabled><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></button>
+      <button id="search-submit" class="button button-primary search-icon-button" type="submit" aria-label="搜索或打开路径" title="搜索或打开路径" disabled><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></button>
       <button id="search-clear" class="button button-secondary search-icon-button" type="button" aria-label="清除搜索" title="清除搜索" disabled><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg></button>
     </form>
     <div id="workspace" class="workspace">
@@ -74,6 +78,16 @@
     <p id="shortcuts-message" class="shortcut-message" role="status" aria-live="polite"></p>
     <button id="shortcuts-retry" class="button button-secondary" type="button" hidden>重试</button>
     <div id="shortcuts-editor"></div>
+  </dialog>
+  <div id="file-menu" class="file-menu" role="menu" aria-label="文件操作" hidden>
+    <button id="copy-file-path" class="button button-ghost" type="button" role="menuitem" tabindex="-1"><i data-lucide="copy" aria-hidden="true"></i>复制磁盘路径</button>
+  </div>
+  <div id="file-copy-status" class="file-copy-status" role="status"></div>
+  <dialog id="file-path-dialog" class="file-path-dialog" aria-labelledby="file-path-title" aria-describedby="file-path-message">
+    <h2 id="file-path-title">磁盘路径</h2>
+    <p id="file-path-message">浏览器未能自动复制，路径已选中。</p>
+    <pre id="file-path-text" class="file-path-text" tabindex="0" aria-label="磁盘路径"></pre>
+    <form method="dialog"><button class="button button-secondary" type="submit">关闭</button></form>
   </dialog>
   <script src="/lucide.min.js"></script>
   <script src="/shortcuts.js"></script>

@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 19
-- **Last Active**: 2026-11-30
+- **Total Sessions**: 21
+- **Last Active**: 2026-12-02
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~555 | Active |
+| `journal-1.md` | ~597 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,8 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 21 | 2026-12-02 | 文件新标签页与当前目录路径复制 | - | `main` |
+| 20 | 2026-12-02 | 复制和打开库内磁盘路径 | - | `main` |
 | 19 | 2026-11-30 | Markdown 阅读页在新标签页打开链接 | - | `main` |
 | 18 | 2026-11-07 | Markdown 图片预览修复及本地部署 | `86c5a33` | `feat/directory-shortcuts` |
 | 17 | 2026-11-07 | Markdown 双链修复及本地部署 | `79f171a` | `feat/directory-shortcuts` |

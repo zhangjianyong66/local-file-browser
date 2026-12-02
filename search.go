@@ -100,7 +100,7 @@ func (s *server) findFiles(ctx context.Context, scope, query string, limits sear
 			return
 		}
 		seen[relative] = true
-		e := makeEntry(relative, info)
+		e := s.makeEntry(relative, info)
 		e.Name = path.Base(relative)
 		result.Entries = append(result.Entries, e)
 	}

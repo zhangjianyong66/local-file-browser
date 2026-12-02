@@ -7,6 +7,7 @@ This project serves local files through an authenticated HTTP interface. Every r
 ## 2. Signatures
 
 - `GET /api/list?path=<relative-path>` lists one directory.
+- `GET /api/disk-path?path=<absolute-disk-path>` resolves an authenticated user's file or directory inside the library and returns `{path, dir, name}`. The library root returns an empty relative path.
 - `GET /api/info?path=<relative-path>` returns file metadata and preview kind.
 - `GET /api/preview?path=<relative-path>` returns a text preview.
 - `GET /api/download?path=<relative-path>` downloads one file.
@@ -22,7 +23,9 @@ This project serves local files through an authenticated HTTP interface. Every r
 - Successful login issues `file_browser_session` as an HttpOnly, SameSite=Lax cookie. Set `-cookie-secure` when the browser reaches the service over HTTPS.
 - Unauthenticated `/` and `/index.html` requests redirect to `/login.html?return=<encoded-directory-URL>`; the directory URL is rebuilt from only the `path` query parameter. Other protected static pages redirect to `/login.html`. Login accepts only a same-origin root or index return entry and rebuilds its directory URL; arbitrary destinations must never be accepted.
 - API failures use JSON `{ "error": "<message>" }`.
-- Directory entries contain `name`, `path`, `dir`, `size`, `modified`, and `mime`; files are directories first, then name ascending.
+- Directory entries contain `name`, `path`, `dir`, `size`, `modified`, and `mime`. Directories sort first, then entries sort by name ascending.
+- File entries in listings and search results expose `diskPath` for copying. A listing's top-level `diskPath` is the current directory path used by the copy button beside the title. Both use the server's absolute library root and preserve the browsed symlink name.
+- Selecting a file or submitting its absolute disk path opens its preview in a new tab. Selecting a directory or submitting its absolute path navigates the current tab. Both use the existing `os.Root` boundary.
 - Text previews are limited to 5 MiB. `.txt` and `.md` files are supported when their content passes the UTF-8/control-character check; UTF-8 text is reported with `content`, `size`, `characters`, `lines`, `mime`, and `truncated`.
 - Markdown previews use the `markdown` preview kind. `GET /api/preview` additionally returns `html`; the renderer must not enable raw HTML and must reject dangerous link protocols. The client may insert only this server-rendered value and must retain escaped source text for the raw view.
 - HTML previews use a separate read-only token bound to a valid login session. A token never authenticates management APIs; logout revokes it and session expiry invalidates it. Sandboxed documents have opaque origins, so relative resources must not rely on the SameSite login cookie.

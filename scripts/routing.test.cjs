@@ -24,7 +24,8 @@ function harness(source = app, entry = '/') {
     return nodes.get(selector);
   };
   const context = vm.createContext({
-    URL, URLSearchParams, AbortController, location, document: { querySelector: node },
+    URL, URLSearchParams, AbortController, location,
+    document: { querySelector: node, addEventListener(type, listener) { this[type] = listener; } },
     FormData: class { append() {} },
     window: { open(...args) { opened.push(args); return null; }, addEventListener(type, listener) { events[type] = listener; } },
     history: Object.fromEntries(['pushState', 'replaceState'].map((method) => [method, (_, __, value) => {
@@ -283,8 +284,8 @@ test('login only returns to local directory entries and rebuilds path', () => {
 });
 
 
-test('HTML and Markdown clicks open isolated new windows with encoded paths', async () => {
-  for (const [name, page] of [['PAGE.HTML', 'html'], ['page.HtM', 'html'], ['readme.MD', 'markdown']]) {
+test('file clicks open isolated new tabs using the shared file route', async () => {
+  for (const name of ['PAGE.HTML', 'page.HtM', 'readme.MD', 'photo.png', 'notes.txt']) {
     const h = harness();
     await h.respond(0, { path: '', entries: [] });
     const path = `中文 空格#%?/子目录/${name}`;
@@ -301,7 +302,7 @@ test('HTML and Markdown clicks open isolated new windows with encoded paths', as
     assert.equal(h.opened.length, 1);
     const [address, target, features] = h.opened[0];
     const url = new URL(address, h.location.origin);
-    assert.equal(url.pathname, `/${page}.html`);
+    assert.equal(url.pathname, '/open');
     assert.equal(url.searchParams.get('path'), path);
     assert.equal(target, '_blank');
     assert.equal(features, 'noopener,noreferrer');
@@ -316,6 +317,35 @@ function submitSearch(h, query) {
   h.node('#search-query').value = query;
   h.node('#search-form').submit({preventDefault() {}});
 }
+
+test('absolute path submission preserves the filename and ignores superseded navigation', async () => {
+  const h = harness();
+  await h.respond(0, {path: '', entries: []});
+  submitSearch(h, '/library/old');
+  const absolute = '/library/docs/说明 #% .txt';
+  submitSearch(h, absolute);
+  const url = new URL(h.pending[2].url, h.location.origin);
+  assert.equal(url.pathname, '/api/disk-path');
+  assert.equal(url.searchParams.get('path'), absolute);
+  await h.respond(1, {path: 'old', name: 'old', dir: true});
+  assert.equal(h.pending.length, 3);
+  const path = 'docs/说明 #% .txt';
+  await h.respond(2, {path, name: '说明 #% .txt', dir: false});
+  const [address, target, features] = h.opened[0];
+  const preview = new URL(address, h.location.origin);
+  assert.equal(preview.pathname, '/open');
+  assert.equal(preview.searchParams.get('path'), path);
+  assert.equal(target, '_blank');
+  assert.equal(features, 'noopener,noreferrer');
+  assert.equal(h.location.href, 'http://localhost/');
+  assert.match(h.node('#message').innerHTML, /target="_blank"/);
+  submitSearch(h, '/library/docs');
+  await h.respond(3, {path: 'docs', name: 'docs', dir: true});
+  assert.equal(h.pending[4].url, '/api/list?path=docs');
+  await h.respond(4, {path: 'docs', entries: []});
+  assert.equal(h.opened.length, 1);
+  assert.equal(h.run('current'), 'docs');
+});
 
 test('search submits encoded paths, shows full locations, and restores directory sort', async () => {
   const h = harness(app, '/?path=project');
@@ -417,7 +447,7 @@ test('search result actions reuse preview and enter parent directory independent
   await h.respond(1,searchResponse([searchEntry(row.dataset.path)]));
   row.click({preventDefault(){}});
   assert.equal(h.opened.length,1);
-  assert.equal(new URL(h.opened[0][0],h.location.origin).pathname,'/html.html');
+  assert.equal(new URL(h.opened[0][0],h.location.origin).pathname,'/open');
   assert.equal(h.opened[0][2],'noopener,noreferrer');
   parent.click();
   assert.equal(h.pending[2].url,'/api/list?path=project%2Fdocs');
@@ -438,4 +468,35 @@ test('upload success exits search and refreshes its original directory', async (
   await uploading;
   assert.equal(h.run('searchActive'),false);
   assert.match(h.node('#listing').innerHTML,/uploaded.txt/);
+});
+
+test('directory path copy follows the latest successful listing', async () => {
+  const h = harness();
+  const button = h.node('#copy-directory-path');
+  const copied = [];
+  h.context.navigator = {clipboard: {async writeText(path) { copied.push(path); }}};
+  h.context.setTimeout = () => {};
+  h.context.clearTimeout = () => {};
+  const diskPath = '/project files/中文#%';
+
+  assert.equal(button.disabled, true);
+  await h.respond(0, {path: '', diskPath, entries: []});
+  assert.equal(button.disabled, false);
+  await button.click();
+  assert.deepEqual(copied, [diskPath]);
+
+  h.run("load('old'); load('missing');");
+  assert.equal(button.disabled, true);
+  await h.respond(1, {path: 'old', diskPath: `${diskPath}/old`, entries: []});
+  assert.equal(button.disabled, true);
+  await h.respond(2, {error: 'missing'}, 404);
+  assert.equal(button.disabled, true);
+  await button.click();
+  assert.deepEqual(copied, [diskPath]);
+
+  h.run("load('other')");
+  await h.respond(3, {path: 'other', diskPath: `${diskPath}/other`, entries: []});
+  assert.equal(button.disabled, false);
+  await button.click();
+  assert.deepEqual(copied, [diskPath, `${diskPath}/other`]);
 });

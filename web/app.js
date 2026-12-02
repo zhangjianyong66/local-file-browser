@@ -6,6 +6,7 @@ let target = new URL(location.href).searchParams.get('path') || '';
 let directoryRequest = 0;
 let previewRequest = 0;
 let directoryReady = false;
+let currentDiskPath = '';
 let currentEntries = [];
 let sortMode = 'modified-desc';
 let searchRequest = 0;
@@ -24,6 +25,13 @@ function loginURL() {
   return url.pathname + url.search;
 }
 const q = (selector) => document.querySelector(selector);
+const fileMenu = q('#file-menu');
+const copyPathButton = q('#copy-file-path');
+const copyDirectoryPathButton = q('#copy-directory-path');
+const filePathDialog = q('#file-path-dialog');
+const diskPaths = new WeakMap();
+let fileMenuRow;
+let copyStatusTimer;
 const enc = encodeURIComponent;
 const esc = (value) => String(value).replace(/[&<>"']/g, (char) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const fmtBytes = (bytes) => {
@@ -49,6 +57,67 @@ function setMessage(text, kind = '') {
   node.textContent = text;
   node.className = `message ${kind}`.trim();
 }
+function bindDiskPath(row, entry) {
+  if (entry.dir || !entry.diskPath) return;
+  diskPaths.set(row, entry.diskPath);
+  row.setAttribute('aria-haspopup', 'menu');
+}
+function openFileMenu(row, x, y) {
+  fileMenuRow = row;
+  fileMenu.hidden = false;
+  const {width, height} = fileMenu.getBoundingClientRect();
+  const viewport = document.documentElement;
+  fileMenu.style.left = `${Math.max(8, Math.min(x, viewport.clientWidth - width - 8))}px`;
+  fileMenu.style.top = `${Math.max(8, Math.min(y, viewport.clientHeight - height - 8))}px`;
+  copyPathButton.focus({preventScroll: true});
+}
+function closeFileMenu(restoreFocus = false) {
+  const row = fileMenuRow;
+  if (!row) return;
+  fileMenuRow = undefined;
+  fileMenu.hidden = true;
+  if (restoreFocus && row.isConnected) row.focus({preventScroll: true});
+}
+function showPathCopied() {
+  const status = q('#file-copy-status');
+  clearTimeout(copyStatusTimer);
+  status.textContent = '已复制磁盘路径';
+  copyStatusTimer = setTimeout(() => { status.textContent = ''; }, 3000);
+}
+async function copyDiskPath(path, canSelectPath) {
+  if (!path) return;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(path);
+      showPathCopied();
+      return;
+    }
+  } catch {
+    // The browser may permit copying a selected range even when the Clipboard API rejects.
+  }
+  if (!canSelectPath()) return;
+  const pathText = q('#file-path-text');
+  pathText.textContent = path;
+  filePathDialog.showModal();
+  pathText.focus();
+  const range = document.createRange();
+  range.selectNodeContents(pathText);
+  const selection = window.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
+  try {
+    if (document.execCommand?.('copy')) {
+      filePathDialog.close();
+      showPathCopied();
+    }
+  } catch {
+    // Leave the selected path available for manual copying.
+  }
+}
+function setDirectoryDiskPath(path = '') {
+  currentDiskPath = path;
+  copyDirectoryPathButton.disabled = !path;
+}
 function breadcrumbs(path = current) {
   let built = '';
   const parts = path ? path.split('/') : [];
@@ -57,6 +126,7 @@ function breadcrumbs(path = current) {
   q('#page-title').textContent = path ? path.split('/').pop() : '根目录';
 }
 function showListLoading() {
+  closeFileMenu();
   q('#listing').innerHTML = '<div class="loading-state"><span class="spinner" aria-hidden="true"></span><span>正在读取目录…</span></div>';
 }
 function setSearchEnabled(enabled) {
@@ -89,15 +159,13 @@ function clearSearch(restore = true) {
     setMessage('');
   }
 }
-function openFile(path, name) {
-  if (/\.(md|html?)$/i.test(name)) {
-    const page = /\.md$/i.test(name) ? 'markdown' : 'html';
-    window.open(`/${page}.html?path=${enc(path)}`, '_blank', 'noopener,noreferrer');
-    return;
-  }
-  show(path, name);
+function openFile(path) {
+  const url = `/open?path=${enc(path)}`;
+  window.open(url, '_blank', 'noopener,noreferrer');
+  return url;
 }
 function renderSearchResults(data) {
+  closeFileMenu();
   const incomplete = data.truncated || data.skipped > 0;
   q('#entry-count').textContent = `${data.entries.length} 项${incomplete ? ' · 部分结果' : ''}`;
   const reasons = {result_limit: '已达到结果数量上限', scan_limit: '已达到扫描数量上限', time_limit: '已达到搜索时间上限'};
@@ -110,13 +178,18 @@ function renderSearchResults(data) {
     return;
   }
   q('#listing').innerHTML = notice + data.entries.map((entry) => `<div class="search-result"><a class="file-row" href="#" data-path="${esc(entry.path)}" data-name="${esc(entry.name)}" aria-current="false"><span class="search-result-name"><span class="file-name">${icon('file')}<span class="file-label">${esc(entry.name)}</span></span><span class="result-path">${esc(entry.path)}</span><span class="result-meta">${fmtBytes(entry.size)} · ${fmtDate(entry.modified)}</span></span></a><button class="button button-ghost open-parent" type="button" data-parent="${esc(entry.path.split('/').slice(0, -1).join('/'))}" title="打开所在目录" aria-label="打开 ${esc(entry.name)} 所在目录">${icon('folder')}</button></div>`).join('');
-  q('#listing').querySelectorAll('.file-row').forEach((row) => row.addEventListener('click', (event) => {
-    event.preventDefault(); openFile(row.dataset.path, row.dataset.name);
-  }));
+  q('#listing').querySelectorAll('.file-row').forEach((row, index) => {
+    bindDiskPath(row, data.entries[index]);
+    row.addEventListener('click', (event) => {
+      event.preventDefault(); openFile(row.dataset.path);
+    });
+  });
   q('#listing').querySelectorAll('.open-parent').forEach((button) => button.addEventListener('click', () => load(button.dataset.parent)));
 }
-async function searchFiles(query = q('#search-query').value.trim()) {
+async function searchFiles(query = q('#search-query').value) {
   if (!directoryReady) return;
+  const diskPath = /^(\/|[A-Za-z]:[\\/]|\\\\)/.test(query);
+  if (!diskPath) query = query.trim();
   if (!query) { clearSearch(); return; }
   invalidateSearch();
   const request = searchRequest;
@@ -126,21 +199,33 @@ async function searchFiles(query = q('#search-query').value.trim()) {
   searchActive = true;
   q('#search-clear').disabled = false;
   q('#sort-order').disabled = true;
-  q('#listing-title').textContent = '搜索结果';
+  q('#listing-title').textContent = diskPath ? '打开磁盘路径' : '搜索结果';
   q('#listing-panel').classList.add('search-results');
   q('#entry-count').textContent = '';
   resetDetails();
+  closeFileMenu();
   setMessage('');
-  q('#listing').innerHTML = '<div class="loading-state"><span class="spinner" aria-hidden="true"></span><span>正在搜索文件…</span></div>';
-  const scope = q('#search-scope').value === 'current' ? current : '';
-  const params = new URLSearchParams({q: query, path: scope});
+  q('#listing').innerHTML = `<div class="loading-state"><span class="spinner" aria-hidden="true"></span><span>${diskPath ? '正在打开路径…' : '正在搜索文件…'}</span></div>`;
   try {
-    const data = await api(`/api/search?${params}`, {signal: controller.signal}, () => request === searchRequest);
+    const options = {signal: controller.signal};
+    const isCurrent = () => request === searchRequest;
+    if (diskPath) {
+      const entry = await api(`/api/disk-path?path=${enc(query)}`, options, isCurrent);
+      if (!isCurrent()) return;
+      if (entry.dir) { await load(entry.path); return; }
+      const url = openFile(entry.path);
+      clearSearch();
+      q('#message').innerHTML = `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">在新标签页打开「${esc(entry.name)}」</a>`;
+      return;
+    }
+    const scope = q('#search-scope').value === 'current' ? current : '';
+    const params = new URLSearchParams({q: query, path: scope});
+    const data = await api(`/api/search?${params}`, options, isCurrent);
     if (request !== searchRequest) return;
     renderSearchResults(data);
   } catch (error) {
     if (request !== searchRequest || error.name === 'AbortError') return;
-    q('#listing').innerHTML = `<div class="error-state"><strong>搜索失败</strong><span>${esc(error.message)}</span><button class="button button-secondary" type="button" id="retry-search">重试</button></div>`;
+    q('#listing').innerHTML = `<div class="error-state"><strong>${diskPath ? '无法打开磁盘路径' : '搜索失败'}</strong><span>${esc(error.message)}</span><button class="button button-secondary" type="button" id="retry-search">重试</button></div>`;
     q('#retry-search').addEventListener('click', () => searchFiles(submittedQuery));
   }
 }
@@ -158,17 +243,20 @@ function sortedEntries(entries) {
   });
 }
 function renderList(entries) {
+  closeFileMenu();
   entries = sortedEntries(entries);
   q('#entry-count').textContent = `${entries.length} 项`;
   if (!entries.length) { q('#listing').innerHTML = '<div class="empty-list"><strong>此目录为空</strong><span>可以从右上角上传文件。</span></div>'; return; }
   q('#listing').innerHTML = entries.map((entry) => `${entry.dir ? '<div class="directory-row">' : ''}<a class="file-row ${selected === entry.path ? 'is-selected' : ''}" href="#" data-path="${esc(entry.path)}" data-dir="${entry.dir}" aria-current="${selected === entry.path ? 'true' : 'false'}"><span class="file-name">${icon(entry.dir ? 'folder' : 'file')}<span class="file-label">${esc(entry.name)}</span></span><span class="file-size">${entry.dir ? '—' : fmtBytes(entry.size)}</span><span class="file-date">${fmtDate(entry.modified)}</span><span class="file-mime">${esc(entry.dir ? '目录' : entry.mime)}</span></a>${entry.dir ? `<button class="button button-ghost shortcut-icon directory-shortcut" type="button" data-shortcut-add="${esc(entry.path)}" title="收藏目录" aria-label="收藏目录 ${esc(entry.name)}" disabled><i data-lucide="star" aria-hidden="true"></i></button></div>` : ''}`).join('');
   shortcuts?.bindListing();
-  q('#listing').querySelectorAll('.file-row').forEach((row) => row.addEventListener('click', (event) => {
-    event.preventDefault();
-    if (row.dataset.dir === 'true') { load(row.dataset.path); return; }
-    const name = row.querySelector('.file-label').textContent;
-    openFile(row.dataset.path, name);
-  }));
+  q('#listing').querySelectorAll('.file-row').forEach((row, index) => {
+    bindDiskPath(row, entries[index]);
+    row.addEventListener('click', (event) => {
+      event.preventDefault();
+      if (row.dataset.dir === 'true') { load(row.dataset.path); return; }
+      openFile(row.dataset.path);
+    });
+  });
 }
 async function load(path = '', navigation = 'push') {
   clearSearch(false);
@@ -177,6 +265,7 @@ async function load(path = '', navigation = 'push') {
   ++previewRequest;
   target = path;
   directoryReady = false;
+  setDirectoryDiskPath();
   shortcuts?.setDirectory(path, 'loading');
   currentEntries = [];
   q('#sort-order').disabled = true;
@@ -199,6 +288,7 @@ async function load(path = '', navigation = 'push') {
     if (navigation === 'push' && previous !== url) history.pushState(null, '', url);
     else history.replaceState(null, '', url);
     directoryReady = true;
+    setDirectoryDiskPath(data.diskPath);
     setSearchEnabled(true);
     currentEntries = data.entries;
     q('#sort-order').disabled = false;
@@ -208,6 +298,7 @@ async function load(path = '', navigation = 'push') {
     shortcuts?.setDirectory(current, 'ready');
     q('#details').innerHTML = '<div class="details-empty"><div class="empty-icon" aria-hidden="true">◌</div><h2 id="details-title">选择一个文件</h2><p>从左侧目录选择文件，在这里查看信息和预览。</p></div>';
     setMessage('');
+    return true;
   } catch (error) {
     if (request !== directoryRequest) return;
     history.replaceState(null, '', directoryURL(target));
@@ -245,6 +336,44 @@ async function show(path, name) {
     q('#details-panel').focus({preventScroll: true});
   } catch (error) { if (request !== previewRequest) return; q('#details').innerHTML = `<div class="error-state"><strong>文件加载失败</strong><span>${esc(error.message)}</span><button class="button button-secondary" type="button" id="retry-file">重试</button></div>`; q('#retry-file')?.addEventListener('click', () => show(path, selectedName)); setMessage(error.message, 'is-error'); }
 }
+q('#listing').addEventListener('contextmenu', (event) => {
+  const row = event.target.closest('.file-row');
+  if (!diskPaths.has(row)) return;
+  event.preventDefault();
+  openFileMenu(row, event.clientX, event.clientY);
+});
+q('#listing').addEventListener('keydown', (event) => {
+  if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+  const row = event.target.closest('.file-row');
+  if (!diskPaths.has(row)) return;
+  event.preventDefault();
+  const bounds = row.getBoundingClientRect();
+  openFileMenu(row, bounds.left + 12, bounds.bottom);
+});
+copyPathButton.addEventListener('click', () => {
+  const row = fileMenuRow;
+  const path = diskPaths.get(row);
+  closeFileMenu(true);
+  return copyDiskPath(path, () => document.activeElement === row);
+});
+copyDirectoryPathButton.addEventListener('click', () => {
+  const request = directoryRequest;
+  copyDirectoryPathButton.focus({preventScroll: true});
+  return copyDiskPath(currentDiskPath, () => request === directoryRequest && document.activeElement === copyDirectoryPathButton);
+});
+fileMenu.addEventListener('keydown', (event) => {
+  if (event.key === 'Tab') closeFileMenu(true);
+  if (event.key === 'Escape' || ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+    event.preventDefault();
+    if (event.key === 'Escape') closeFileMenu(true);
+  }
+});
+fileMenu.addEventListener('focusout', () => closeFileMenu());
+document.addEventListener('pointerdown', (event) => {
+  if (!fileMenu.contains(event.target)) closeFileMenu();
+});
+window.addEventListener('resize', () => closeFileMenu(true));
+window.addEventListener('scroll', () => closeFileMenu(true), {passive: true, capture: true});
 q('#sort-order').addEventListener('change', (event) => {
   if (!directoryReady || searchActive) return;
   sortMode = event.target.value;
