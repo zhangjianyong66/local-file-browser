@@ -39,7 +39,7 @@ func (s *server) renderMarkdown(data []byte, document string) ([]byte, error) {
 	}
 	links := &wikiLinks{document: document}
 	for dir := path.Dir(document); ; dir = path.Dir(dir) {
-		if info, err := s.rootFS.Stat(path.Join(dir, ".obsidian")); err == nil && info.IsDir() {
+		if info, err := s.statPath(path.Join(dir, ".obsidian")); err == nil && info.IsDir() {
 			links.vault = dir
 			break
 		}

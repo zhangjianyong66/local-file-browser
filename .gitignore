@@ -3,3 +3,9 @@ config.json
 *.log
 *.pid
 local-file-browser
+*.out
+*.tmp
+*.cache
+*.seed
+.pytest_cache/
+coverage/

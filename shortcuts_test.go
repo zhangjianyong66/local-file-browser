@@ -92,6 +92,7 @@ func TestShortcutsLifecycleAndPersistence(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer other.rootFS.Close()
+	defer other.tmpFS.Close()
 	otherTS := httptest.NewServer(other.routes())
 	defer otherTS.Close()
 	otherClient := clientFor(t, otherTS)

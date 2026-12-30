@@ -595,3 +595,54 @@ Topics: [.trellis/spec/backend/file-browser-contract.md](../../spec/backend/file
 ### Status
 
 [OK] **Completed**
+
+
+## Session 22: 文件右键菜单直接浏览图片、PDF 和 Markdown
+<!-- trellis-session: v=2 fp=8bdf8a40f6835351 -->
+
+**Date**: 2026-12-03
+**Task**: 文件右键菜单直接浏览图片、PDF 和 Markdown
+**Branch**: `main`
+
+### Summary
+
+修正并部署文件打开路由，记录新标签页的浏览行为。
+Topics: [.trellis/spec/frontend/markdown-reader.md](../../spec/frontend/markdown-reader.md)
+
+### Git Commits
+
+(No commits - planning session)
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 23: 将系统 /tmp 加入可访问目录
+<!-- trellis-session: v=2 fp=9e4feee30c07db10 -->
+
+**Date**: 2026-12-30
+**Task**: 将系统 /tmp 加入可访问目录
+**Branch**: `main`
+
+### Summary
+
+在文件浏览器根目录增加独立的 /tmp 挂载入口，路径解析、文件操作和边界校验继续使用各自的 os.Root。
+Topics: [.trellis/spec/backend/file-browser-contract.md](../../spec/backend/file-browser-contract.md)
+
+### Main Changes
+
+- 根目录列表显示 /tmp，内部使用 @tmp 虚拟路径，绝对路径输入可解析到 /tmp。
+- 文件列表、预览、下载、上传、搜索范围和快捷收藏支持 /tmp 挂载。
+
+### Git Commits
+
+(No commits - planning session)
+
+### Testing
+
+- [OK] go test ./...、go test -race ./...、go vet ./...、go build ./... 和 Node 测试通过。
+
+### Status
+
+[OK] **Completed**

@@ -18,7 +18,7 @@ func TestOpenMarkdownLink(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(root, "资料.html"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	for _, file := range []string{"资料.html/笔记 #%.MD", "资料.html/page.HTM", "资料.html/README"} {
+	for _, file := range []string{"资料.html/笔记 #%.MD", "资料.html/图片 #%.PNG", "资料.html/文档 #%.PDF", "资料.html/page.HTM", "资料.html/README"} {
 		if err := os.WriteFile(filepath.Join(root, file), []byte("test"), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -38,6 +38,8 @@ func TestOpenMarkdownLink(t *testing.T) {
 		{"", "/", "", "", http.StatusSeeOther},
 		{"资料.html", "/", "资料.html", "", http.StatusSeeOther},
 		{"资料.html/笔记 #%.MD", "/markdown.html", "资料.html/笔记 #%.MD", "", http.StatusSeeOther},
+		{"资料.html/图片 #%.PNG", "/api/media", "资料.html/图片 #%.PNG", "", http.StatusSeeOther},
+		{"资料.html/文档 #%.PDF", "/api/media", "资料.html/文档 #%.PDF", "", http.StatusSeeOther},
 		{"资料.html/page.HTM", "/html.html", "资料.html/page.HTM", "", http.StatusSeeOther},
 		{"资料.html/README", "/", "资料.html", "资料.html/README", http.StatusSeeOther},
 		{"missing", "", "", "", http.StatusNotFound},

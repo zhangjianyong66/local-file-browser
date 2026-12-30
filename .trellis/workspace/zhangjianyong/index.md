@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 21
-- **Last Active**: 2026-12-02
+- **Total Sessions**: 23
+- **Last Active**: 2026-12-30
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~597 | Active |
+| `journal-1.md` | ~648 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,8 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 23 | 2026-12-30 | 将系统 /tmp 加入可访问目录 | - | `main` |
+| 22 | 2026-12-03 | 文件右键菜单直接浏览图片、PDF 和 Markdown | - | `main` |
 | 21 | 2026-12-02 | 文件新标签页与当前目录路径复制 | - | `main` |
 | 20 | 2026-12-02 | 复制和打开库内磁盘路径 | - | `main` |
 | 19 | 2026-11-30 | Markdown 阅读页在新标签页打开链接 | - | `main` |

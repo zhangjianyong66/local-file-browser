@@ -455,6 +455,37 @@ test('search result actions reuse preview and enter parent directory independent
   await h.respond(2,{path:'project/docs',entries:[]});
 });
 
+test('file context menu opens the clicked directory listing or search result file in a new tab', async () => {
+  const h = harness();
+  const listing = h.node('#listing');
+  const menu = h.node('#file-menu');
+  const row = h.node('.test-file');
+  const entry = searchEntry('docs/说明 #%.md');
+  entry.diskPath = '/files/' + entry.path;
+  row.dataset = {path: entry.path};
+  row.closest = () => row;
+  listing.querySelectorAll = (selector) => selector === '.file-row' ? [row] : [];
+  h.context.document.documentElement = {clientWidth: 800, clientHeight: 600};
+  menu.getBoundingClientRect = () => ({width: 160, height: 88});
+  menu.style = {};
+
+  function openFromMenu() {
+    listing.contextmenu({target: row, clientX: 10, clientY: 10, preventDefault() {}});
+    assert.equal(menu.hidden, false);
+    h.node('#open-file-tab').click();
+    assert.equal(menu.hidden, true);
+    assert.deepEqual(h.opened.at(-1), ['/open?path=' + encodeURIComponent(entry.path), '_blank', 'noopener,noreferrer']);
+  }
+
+  await h.respond(0, {path: 'docs', entries: [entry]});
+  openFromMenu();
+  submitSearch(h, '说明');
+  await h.respond(1, searchResponse([entry]));
+  openFromMenu();
+  assert.equal(h.opened.length, 2);
+  assert.equal(h.run('searchActive'), true);
+});
+
 test('upload success exits search and refreshes its original directory', async () => {
   const h = harness(app,'/?path=project');
   await h.respond(0,{path:'project',entries:[]});

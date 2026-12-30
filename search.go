@@ -55,7 +55,7 @@ func (s *server) search(w http.ResponseWriter, r *http.Request) {
 		writePathError(w, err)
 		return
 	}
-	info, err := s.rootFS.Stat(dirPath)
+	info, err := s.statPath(dirPath)
 	if err != nil {
 		writePathError(w, err)
 		return
@@ -122,7 +122,7 @@ func (s *server) findFiles(ctx context.Context, scope, query string, limits sear
 			}
 			scanned++
 			relative = path.Join(relative, part)
-			info, err := s.rootFS.Lstat(relative)
+			info, err := s.lstatPath(relative)
 			if err != nil {
 				if !errors.Is(err, fs.ErrNotExist) {
 					result.Skipped++
@@ -136,7 +136,7 @@ func (s *server) findFiles(ctx context.Context, scope, query string, limits sear
 				continue
 			}
 			if info.Mode()&fs.ModeSymlink != 0 {
-				info, err = s.rootFS.Stat(relative)
+				info, err = s.statPath(relative)
 				if err != nil {
 					result.Skipped++
 					return nil
@@ -161,7 +161,7 @@ func (s *server) findFiles(ctx context.Context, scope, query string, limits sear
 		dirPath := queue[0]
 		queue[0] = ""
 		queue = queue[1:]
-		dir, err := s.rootFS.Open(dirPath)
+		dir, err := s.openPath(dirPath)
 		if err != nil {
 			if dirPath == scope {
 				return result, err
@@ -185,14 +185,14 @@ func (s *server) findFiles(ctx context.Context, scope, query string, limits sear
 				}
 				scanned++
 				rel := path.Join(dirPath, child.Name())
-				info, err := s.rootFS.Lstat(rel)
+				info, err := s.lstatPath(rel)
 				if err != nil {
 					result.Skipped++
 					continue
 				}
 				isLink := info.Mode()&fs.ModeSymlink != 0
 				if isLink {
-					info, err = s.rootFS.Stat(rel)
+					info, err = s.statPath(rel)
 					if err != nil {
 						result.Skipped++
 						continue

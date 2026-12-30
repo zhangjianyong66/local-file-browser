@@ -59,12 +59,13 @@ type sessionStore struct {
 }
 
 type server struct {
-	root         string // Evaluated physical root directory.
-	rootFS       *os.Root
-	password     string
-	cookieSecure bool
-	sessions     sessionStore
-	shortcuts    shortcutStore
+	root           string // Evaluated physical root directory.
+	rootFS         *os.Root
+	tmpFS          *os.Root
+	authCredential string
+	cookieSecure   bool
+	sessions       sessionStore
+	shortcuts      shortcutStore
 }
 
 type entry struct {
@@ -232,8 +233,13 @@ func newServer(cfg config) (*server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open root: %w", err)
 	}
+	tmpFS, err := os.OpenRoot("/tmp")
+	if err != nil {
+		_ = rootFS.Close()
+		return nil, fmt.Errorf("open /tmp: %w", err)
+	}
 	storePath, storeErr := shortcutFilePath(cfg.shortcutsFile, root)
-	return &server{root: root, rootFS: rootFS, password: cfg.password, cookieSecure: cfg.cookieSecure, shortcuts: shortcutStore{file: storePath, pathErr: storeErr}, sessions: sessionStore{sessions: make(map[string]time.Time), previewTokens: make(map[string]string)}}, nil
+	return &server{root: root, rootFS: rootFS, tmpFS: tmpFS, authCredential: cfg.password, cookieSecure: cfg.cookieSecure, shortcuts: shortcutStore{file: storePath, pathErr: storeErr}, sessions: sessionStore{sessions: make(map[string]time.Time), previewTokens: make(map[string]string)}}, nil
 }
 
 func (s *server) routes() http.Handler {
@@ -317,7 +323,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Password string `json:"password"`
 	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil || body.Password != s.password {
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil || body.Password != s.authCredential {
 		writeError(w, http.StatusUnauthorized, "invalid password")
 		return
 	}
@@ -360,10 +366,47 @@ func (s *server) resolve(relative string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if _, err := s.rootFS.Stat(rel); err != nil {
+	if _, err := s.statPath(rel); err != nil {
 		return "", err
 	}
 	return rel, nil
+}
+
+// @tmp is a virtual mount for the system temporary directory. Its namespace
+// stays distinct from a possible tmp directory inside the configured root.
+func (s *server) pathRoot(relative string) (*os.Root, string) {
+	if relative == "@tmp" {
+		return s.tmpFS, "."
+	}
+	if strings.HasPrefix(relative, "@tmp/") {
+		return s.tmpFS, strings.TrimPrefix(relative, "@tmp/")
+	}
+	return s.rootFS, relative
+}
+
+func (s *server) statPath(relative string) (fs.FileInfo, error) {
+	root, local := s.pathRoot(relative)
+	return root.Stat(local)
+}
+
+func (s *server) lstatPath(relative string) (fs.FileInfo, error) {
+	root, local := s.pathRoot(relative)
+	return root.Lstat(local)
+}
+
+func (s *server) openPath(relative string) (*os.File, error) {
+	root, local := s.pathRoot(relative)
+	return root.Open(local)
+}
+
+func (s *server) openFilePath(relative string, flag int, perm fs.FileMode) (*os.File, error) {
+	root, local := s.pathRoot(relative)
+	return root.OpenFile(local, flag, perm)
+}
+
+func (s *server) removePath(relative string) error {
+	root, local := s.pathRoot(relative)
+	return root.Remove(local)
 }
 
 func cleanRelative(value string) (string, error) {
@@ -372,6 +415,14 @@ func cleanRelative(value string) (string, error) {
 	}
 	if strings.Contains(value, "\\") || path.IsAbs(value) {
 		return "", fs.ErrPermission
+	}
+	tmpMount := value == "@tmp" || strings.HasPrefix(value, "@tmp/")
+	if tmpMount {
+		value = strings.TrimPrefix(value, "@tmp")
+		value = strings.TrimPrefix(value, "/")
+		if value == "" {
+			return "@tmp", nil
+		}
 	}
 	parts := make([]string, 0)
 	for _, part := range strings.Split(value, "/") {
@@ -387,9 +438,16 @@ func cleanRelative(value string) (string, error) {
 		}
 	}
 	if len(parts) == 0 {
+		if tmpMount {
+			return "@tmp", nil
+		}
 		return ".", nil
 	}
-	return strings.Join(parts, "/"), nil
+	rel := strings.Join(parts, "/")
+	if tmpMount {
+		return "@tmp/" + rel, nil
+	}
+	return rel, nil
 }
 
 func requestPath(r *http.Request) string { return r.URL.Query().Get("path") }
@@ -409,7 +467,16 @@ func (s *server) resolveDiskPath(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "disk path cannot contain parent segments")
 		return
 	}
-	local, err := filepath.Rel(s.root, absolute)
+	mountRoot := s.root
+	prefix := ""
+	localRoot, rootErr := filepath.Rel(s.root, absolute)
+	insideConfiguredRoot := rootErr == nil && filepath.IsLocal(localRoot)
+	if !insideConfiguredRoot {
+		if localTmp, tmpErr := filepath.Rel("/tmp", absolute); tmpErr == nil && filepath.IsLocal(localTmp) {
+			mountRoot, prefix = "/tmp", "@tmp"
+		}
+	}
+	local, err := filepath.Rel(mountRoot, absolute)
 	if err != nil || !filepath.IsLocal(local) {
 		writePathError(w, fs.ErrPermission)
 		return
@@ -419,14 +486,20 @@ func (s *server) resolveDiskPath(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "disk path is unsupported by the browser")
 		return
 	}
-	info, err := s.rootFS.Stat(rel)
+	if prefix != "" {
+		rel = prefix
+		if local != "." {
+			rel += "/" + filepath.ToSlash(local)
+		}
+	}
+	info, err := s.statPath(rel)
 	if err != nil {
 		writePathError(w, err)
 		return
 	}
 	name := path.Base(rel)
 	if rel == "." {
-		name = filepath.Base(s.root)
+		name = filepath.Base(mountRoot)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"path": normalizedPath(rel), "dir": info.IsDir(), "name": name})
 }
@@ -437,7 +510,7 @@ func (s *server) openLinkedPath(w http.ResponseWriter, r *http.Request) {
 		writePathError(w, err)
 		return
 	}
-	info, err := s.rootFS.Stat(rel)
+	info, err := s.statPath(rel)
 	if err != nil {
 		writePathError(w, err)
 		return
@@ -451,8 +524,13 @@ func (s *server) openLinkedPath(w http.ResponseWriter, r *http.Request) {
 		case ".html", ".htm":
 			target.Path = "/html.html"
 		default:
-			query.Set("file", rel)
-			query.Set("path", normalizedPath(path.Dir(rel)))
+			switch mediaPreviewKind(rel) {
+			case "image", "pdf":
+				target.Path = "/api/media"
+			default:
+				query.Set("file", rel)
+				query.Set("path", normalizedPath(path.Dir(rel)))
+			}
 		}
 	}
 	target.RawQuery = query.Encode()
@@ -469,7 +547,7 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 		writePathError(w, err)
 		return
 	}
-	dir, err := s.rootFS.Open(dirPath)
+	dir, err := s.openPath(dirPath)
 	if err != nil {
 		writePathError(w, err)
 		return
@@ -483,11 +561,16 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 	result := make([]entry, 0, len(entries))
 	for _, e := range entries {
 		rel := path.Join(dirPath, e.Name())
-		info, err := s.rootFS.Stat(rel)
+		info, err := s.statPath(rel)
 		if err != nil {
 			continue
 		} // Never expose unsafe links.
 		result = append(result, s.makeEntry(rel, info))
+	}
+	if dirPath == "." && s.root != string(filepath.Separator) && s.root != filepath.Clean("/tmp") {
+		if info, err := s.tmpFS.Stat("."); err == nil && info.IsDir() {
+			result = append(result, entry{Name: "/tmp", Path: "@tmp", Dir: true, Modified: info.ModTime(), MIME: mimeFor("/tmp", true)})
+		}
 	}
 	sort.Slice(result, func(i, j int) bool {
 		if result[i].Dir != result[j].Dir {
@@ -518,6 +601,12 @@ func (s *server) makeEntry(relative string, info fs.FileInfo) entry {
 }
 
 func (s *server) diskPath(relative string) string {
+	if relative == "@tmp" {
+		return "/tmp"
+	}
+	if strings.HasPrefix(relative, "@tmp/") {
+		return filepath.Join("/tmp", filepath.FromSlash(strings.TrimPrefix(relative, "@tmp/")))
+	}
 	return filepath.Join(s.root, filepath.FromSlash(relative))
 }
 
@@ -633,7 +722,7 @@ func (s *server) fileForRequest(w http.ResponseWriter, r *http.Request) (*os.Fil
 		writePathError(w, err)
 		return nil, nil, false
 	}
-	file, err := s.rootFS.Open(filePath)
+	file, err := s.openPath(filePath)
 	if err != nil {
 		writePathError(w, err)
 		return nil, nil, false
@@ -794,7 +883,7 @@ func (s *server) upload(w http.ResponseWriter, r *http.Request) {
 		writePathError(w, err)
 		return
 	}
-	if info, err := s.rootFS.Stat(dir); err != nil || !info.IsDir() {
+	if info, err := s.statPath(dir); err != nil || !info.IsDir() {
 		writeError(w, 400, "upload destination must be a directory")
 		return
 	}
@@ -815,7 +904,7 @@ func (s *server) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	target := path.Join(dir, name)
-	dest, err := s.rootFS.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	dest, err := s.openFilePath(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if errors.Is(err, fs.ErrExist) {
 		writeError(w, 409, "a file with that name already exists")
 		return
@@ -827,7 +916,7 @@ func (s *server) upload(w http.ResponseWriter, r *http.Request) {
 	_, copyErr := io.Copy(dest, source)
 	closeErr := dest.Close()
 	if copyErr != nil || closeErr != nil {
-		_ = s.rootFS.Remove(target)
+		_ = s.removePath(target)
 		writeError(w, 500, "write upload")
 		return
 	}

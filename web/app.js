@@ -26,6 +26,7 @@ function loginURL() {
 }
 const q = (selector) => document.querySelector(selector);
 const fileMenu = q('#file-menu');
+const openFileButton = q('#open-file-tab');
 const copyPathButton = q('#copy-file-path');
 const copyDirectoryPathButton = q('#copy-directory-path');
 const filePathDialog = q('#file-path-dialog');
@@ -69,7 +70,7 @@ function openFileMenu(row, x, y) {
   const viewport = document.documentElement;
   fileMenu.style.left = `${Math.max(8, Math.min(x, viewport.clientWidth - width - 8))}px`;
   fileMenu.style.top = `${Math.max(8, Math.min(y, viewport.clientHeight - height - 8))}px`;
-  copyPathButton.focus({preventScroll: true});
+  openFileButton.focus({preventScroll: true});
 }
 function closeFileMenu(restoreFocus = false) {
   const row = fileMenuRow;
@@ -159,8 +160,11 @@ function clearSearch(restore = true) {
     setMessage('');
   }
 }
+function fileURL(path) {
+  return `/open?path=${enc(path)}`;
+}
 function openFile(path) {
-  const url = `/open?path=${enc(path)}`;
+  const url = fileURL(path);
   window.open(url, '_blank', 'noopener,noreferrer');
   return url;
 }
@@ -177,7 +181,7 @@ function renderSearchResults(data) {
     q('#listing').innerHTML = `${notice}<div class="empty-list"><strong>${incomplete ? '本次搜索暂未找到匹配文件' : '没有匹配的文件'}</strong></div>`;
     return;
   }
-  q('#listing').innerHTML = notice + data.entries.map((entry) => `<div class="search-result"><a class="file-row" href="#" data-path="${esc(entry.path)}" data-name="${esc(entry.name)}" aria-current="false"><span class="search-result-name"><span class="file-name">${icon('file')}<span class="file-label">${esc(entry.name)}</span></span><span class="result-path">${esc(entry.path)}</span><span class="result-meta">${fmtBytes(entry.size)} · ${fmtDate(entry.modified)}</span></span></a><button class="button button-ghost open-parent" type="button" data-parent="${esc(entry.path.split('/').slice(0, -1).join('/'))}" title="打开所在目录" aria-label="打开 ${esc(entry.name)} 所在目录">${icon('folder')}</button></div>`).join('');
+  q('#listing').innerHTML = notice + data.entries.map((entry) => `<div class="search-result"><a class="file-row" href="${esc(fileURL(entry.path))}" data-path="${esc(entry.path)}" data-name="${esc(entry.name)}" aria-current="false"><span class="search-result-name"><span class="file-name">${icon('file')}<span class="file-label">${esc(entry.name)}</span></span><span class="result-path">${esc(entry.path)}</span><span class="result-meta">${fmtBytes(entry.size)} · ${fmtDate(entry.modified)}</span></span></a><button class="button button-ghost open-parent" type="button" data-parent="${esc(entry.path.split('/').slice(0, -1).join('/'))}" title="打开所在目录" aria-label="打开 ${esc(entry.name)} 所在目录">${icon('folder')}</button></div>`).join('');
   q('#listing').querySelectorAll('.file-row').forEach((row, index) => {
     bindDiskPath(row, data.entries[index]);
     row.addEventListener('click', (event) => {
@@ -247,7 +251,7 @@ function renderList(entries) {
   entries = sortedEntries(entries);
   q('#entry-count').textContent = `${entries.length} 项`;
   if (!entries.length) { q('#listing').innerHTML = '<div class="empty-list"><strong>此目录为空</strong><span>可以从右上角上传文件。</span></div>'; return; }
-  q('#listing').innerHTML = entries.map((entry) => `${entry.dir ? '<div class="directory-row">' : ''}<a class="file-row ${selected === entry.path ? 'is-selected' : ''}" href="#" data-path="${esc(entry.path)}" data-dir="${entry.dir}" aria-current="${selected === entry.path ? 'true' : 'false'}"><span class="file-name">${icon(entry.dir ? 'folder' : 'file')}<span class="file-label">${esc(entry.name)}</span></span><span class="file-size">${entry.dir ? '—' : fmtBytes(entry.size)}</span><span class="file-date">${fmtDate(entry.modified)}</span><span class="file-mime">${esc(entry.dir ? '目录' : entry.mime)}</span></a>${entry.dir ? `<button class="button button-ghost shortcut-icon directory-shortcut" type="button" data-shortcut-add="${esc(entry.path)}" title="收藏目录" aria-label="收藏目录 ${esc(entry.name)}" disabled><i data-lucide="star" aria-hidden="true"></i></button></div>` : ''}`).join('');
+  q('#listing').innerHTML = entries.map((entry) => `${entry.dir ? '<div class="directory-row">' : ''}<a class="file-row ${selected === entry.path ? 'is-selected' : ''}" href="${entry.dir ? '#' : esc(fileURL(entry.path))}" data-path="${esc(entry.path)}" data-dir="${entry.dir}" aria-current="${selected === entry.path ? 'true' : 'false'}"><span class="file-name">${icon(entry.dir ? 'folder' : 'file')}<span class="file-label">${esc(entry.name)}</span></span><span class="file-size">${entry.dir ? '—' : fmtBytes(entry.size)}</span><span class="file-date">${fmtDate(entry.modified)}</span><span class="file-mime">${esc(entry.dir ? '目录' : entry.mime)}</span></a>${entry.dir ? `<button class="button button-ghost shortcut-icon directory-shortcut" type="button" data-shortcut-add="${esc(entry.path)}" title="收藏目录" aria-label="收藏目录 ${esc(entry.name)}" disabled><i data-lucide="star" aria-hidden="true"></i></button></div>` : ''}`).join('');
   shortcuts?.bindListing();
   q('#listing').querySelectorAll('.file-row').forEach((row, index) => {
     bindDiskPath(row, entries[index]);
@@ -350,6 +354,12 @@ q('#listing').addEventListener('keydown', (event) => {
   const bounds = row.getBoundingClientRect();
   openFileMenu(row, bounds.left + 12, bounds.bottom);
 });
+openFileButton.addEventListener('click', () => {
+  const row = fileMenuRow;
+  if (!row) return;
+  closeFileMenu(true);
+  openFile(row.dataset.path);
+});
 copyPathButton.addEventListener('click', () => {
   const row = fileMenuRow;
   const path = diskPaths.get(row);
@@ -362,13 +372,22 @@ copyDirectoryPathButton.addEventListener('click', () => {
   return copyDiskPath(currentDiskPath, () => request === directoryRequest && document.activeElement === copyDirectoryPathButton);
 });
 fileMenu.addEventListener('keydown', (event) => {
-  if (event.key === 'Tab') closeFileMenu(true);
-  if (event.key === 'Escape' || ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
-    event.preventDefault();
-    if (event.key === 'Escape') closeFileMenu(true);
+  if (event.key === 'Tab') { closeFileMenu(true); return; }
+  let next;
+  switch (event.key) {
+    case 'Escape': event.preventDefault(); closeFileMenu(true); return;
+    case 'Home': next = fileMenu.firstElementChild; break;
+    case 'End': next = fileMenu.lastElementChild; break;
+    case 'ArrowDown': next = event.target.nextElementSibling || fileMenu.firstElementChild; break;
+    case 'ArrowUp': next = event.target.previousElementSibling || fileMenu.lastElementChild; break;
+    default: return;
   }
+  event.preventDefault();
+  next.focus({preventScroll: true});
 });
-fileMenu.addEventListener('focusout', () => closeFileMenu());
+fileMenu.addEventListener('focusout', (event) => {
+  if (!fileMenu.contains(event.relatedTarget)) closeFileMenu();
+});
 document.addEventListener('pointerdown', (event) => {
   if (!fileMenu.contains(event.target)) closeFileMenu();
 });

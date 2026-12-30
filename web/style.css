@@ -96,6 +96,7 @@ html[data-reader-theme=dark] .markdown-reader .hljs-keyword{color:#dca4ef}html[d
 
 .file-menu,.file-copy-status,.file-path-dialog{border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);color:var(--text);box-shadow:0 6px 24px rgb(15 23 42 / 14%)}
 .file-menu{position:fixed;z-index:10;max-width:calc(100vw - 16px);padding:4px}
+.file-menu:not([hidden]){display:grid}
 .file-menu .button{width:100%;justify-content:flex-start;color:var(--text);font-size:13px}
 .file-menu .button:is(:hover,:focus-visible){background:var(--primary-soft)}
 .file-menu .button svg{width:16px;height:16px;flex:none}

@@ -3,7 +3,9 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
+	"io/fs"
 	"mime/multipart"
 	"net/http"
 	"net/http/cookiejar"
@@ -23,7 +25,7 @@ func testServer(t *testing.T) (*server, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = s.rootFS.Close() })
+	t.Cleanup(func() { _ = s.rootFS.Close(); _ = s.tmpFS.Close() })
 	return s, root
 }
 
@@ -120,13 +122,13 @@ func TestAuthenticationAndDirectoryListing(t *testing.T) {
 	if body.Path != "" || body.DiskPath != s.root {
 		t.Errorf("root listing path = %q, diskPath = %q, want empty path and %q", body.Path, body.DiskPath, s.root)
 	}
-	if len(body.Entries) != 3 || body.Entries[0].Name != "adir" || body.Entries[1].Name != ".hidden" {
+	if len(body.Entries) != 4 || body.Entries[0].Name != "/tmp" || body.Entries[1].Name != "adir" || body.Entries[2].Name != ".hidden" {
 		t.Fatalf("unexpected entries %#v", body.Entries)
 	}
 	if body.Entries[0].DiskPath != "" {
 		t.Errorf("directory diskPath = %q", body.Entries[0].DiskPath)
 	}
-	for _, e := range body.Entries[1:] {
+	for _, e := range body.Entries[2:] {
 		if want := filepath.Join(s.root, e.Name); e.Path != e.Name || e.DiskPath != want {
 			t.Errorf("entry %q path = %q, diskPath = %q, want %q and %q", e.Name, e.Path, e.DiskPath, e.Name, want)
 		}
@@ -149,6 +151,53 @@ func TestAuthenticationAndDirectoryListing(t *testing.T) {
 			t.Errorf("path = %q, diskPath = %q, want %q and %q", got.Path, got.DiskPath, alias, want)
 		}
 	})
+}
+
+func TestSystemTmpMount(t *testing.T) {
+	s, _ := testServer(t)
+	dir, err := os.MkdirTemp("/tmp", "local-file-browser-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	if err := os.WriteFile(filepath.Join(dir, "inside.txt"), []byte("tmp contents"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(s.routes())
+	defer ts.Close()
+	c := clientFor(t, ts)
+	login(t, c, ts.URL)
+	virtual := "@tmp/" + filepath.Base(dir)
+
+	r := get(t, c, ts.URL+"/api/list?"+url.Values{"path": {virtual}}.Encode())
+	defer r.Body.Close()
+	if r.StatusCode != http.StatusOK {
+		t.Fatalf("list /tmp status = %d", r.StatusCode)
+	}
+	var listing struct {
+		Entries  []entry `json:"entries"`
+		DiskPath string  `json:"diskPath"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&listing); err != nil {
+		t.Fatal(err)
+	}
+	if listing.DiskPath != dir || len(listing.Entries) != 1 || listing.Entries[0].Path != virtual+"/inside.txt" || listing.Entries[0].DiskPath != filepath.Join(dir, "inside.txt") {
+		t.Fatalf("unexpected /tmp listing: %+v", listing)
+	}
+
+	diskURL := ts.URL + "/api/disk-path?" + url.Values{"path": {filepath.Join(dir, "inside.txt")}}.Encode()
+	r = get(t, c, diskURL)
+	defer r.Body.Close()
+	var resolved struct {
+		Path string `json:"path"`
+		Dir  bool   `json:"dir"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&resolved); err != nil || r.StatusCode != http.StatusOK || resolved.Path != virtual+"/inside.txt" || resolved.Dir {
+		t.Fatalf("resolved /tmp path = %+v, status %d, error %v", resolved, r.StatusCode, err)
+	}
+	if _, err := s.resolve("@tmp/../outside"); !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("virtual mount traversal error = %v", err)
+	}
 }
 
 func TestResolveDiskPath(t *testing.T) {
@@ -205,6 +254,10 @@ func TestResolveDiskPath(t *testing.T) {
 		}
 	}
 	separator := string(filepath.Separator)
+	outsideVirtual, err := filepath.Rel("/tmp", filepath.Join(outside, "secret.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		label    string
 		absolute string
@@ -219,7 +272,7 @@ func TestResolveDiskPath(t *testing.T) {
 		{"empty", "", 400, resolved{}},
 		{"NUL", s.root + separator + "\x00", 400, resolved{}},
 		{"parent segment", s.root + separator + ".." + separator + filepath.Base(s.root), 400, resolved{}},
-		{"outside sibling", filepath.Join(outside, "secret.txt"), 403, resolved{}},
+		{"outside sibling in authorized tmp", filepath.Join(outside, "secret.txt"), 200, resolved{"@tmp/" + filepath.ToSlash(outsideVirtual), false, "secret.txt"}},
 	} {
 		t.Run(tc.label, func(t *testing.T) { check(t, tc.absolute, tc.status, tc.want) })
 	}

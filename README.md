@@ -50,7 +50,7 @@ cp config.example.json config.json
 chmod 600 config.json
 ```
 
-`config.json` 默认位于可执行文件同目录，也可以通过 `-config /path/to/config.json` 指定。字段为 `root`、`listen`、`password`、`cookie_secure` 和可选的 `shortcuts_file`。配置文件中的 `root` 必须写绝对路径，例如 `/home/zhangjianyong/project`；`~/project` 仅是未设置配置时的程序默认目录，不会在 JSON 中展开。不要把真实密码提交到代码仓库。
+`config.json` 默认位于可执行文件同目录，也可以通过 `-config /path/to/config.json` 指定。字段为 `root`、`listen`、`password`、`cookie_secure` 和可选的 `shortcuts_file`。配置文件中的 `root` 必须写绝对路径，例如 `/home/zhangjianyong/project`；`~/project` 仅是未设置配置时的程序默认目录，不会在 JSON 中展开。浏览器根目录还会显示独立的系统 `/tmp` 入口，内部路径使用单独命名空间并继续受 `/tmp` 文件系统边界限制。不要把真实密码提交到代码仓库。
 
 配置优先级从高到低为：命令行参数、环境变量、JSON 配置文件、内置默认值。环境变量包括 `FILE_BROWSER_ROOT`、`FILE_BROWSER_LISTEN`、`FILE_BROWSER_PASSWORD`、`FILE_BROWSER_COOKIE_SECURE` 和 `FILE_BROWSER_SHORTCUTS_FILE`。
 

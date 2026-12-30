@@ -14,6 +14,8 @@ heading navigation, reading preferences, or file-preview entry URLs.
 - `GET /open?path=<library-relative-path>` is authenticated and redirects to
   the directory listing, Markdown reader, HTML reader, or file preview based
   on the target inside the browsing root. Browser redirects retain fragments.
+- The file context menu opens images and PDFs directly through `/api/media`
+  in a new tab. Markdown opens in the standalone reader.
 - `/?path=<parent-directory>&file=<relative-file>` initially opens an existing
   file preview after the parent listing succeeds.
 - Existing authenticated `/api/info`, `/api/preview`, `/api/media`, `/api/list`

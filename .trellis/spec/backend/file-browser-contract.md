@@ -7,7 +7,7 @@ This project serves local files through an authenticated HTTP interface. Every r
 ## 2. Signatures
 
 - `GET /api/list?path=<relative-path>` lists one directory.
-- `GET /api/disk-path?path=<absolute-disk-path>` resolves an authenticated user's file or directory inside the library and returns `{path, dir, name}`. The library root returns an empty relative path.
+- `GET /api/disk-path?path=<absolute-disk-path>` resolves an authenticated user's file or directory inside the configured library or the system `/tmp` mount and returns `{path, dir, name}`. The library root returns an empty relative path. The `/tmp` mount uses the virtual path prefix `@tmp`.
 - `GET /api/info?path=<relative-path>` returns file metadata and preview kind.
 - `GET /api/preview?path=<relative-path>` returns a text preview.
 - `GET /api/download?path=<relative-path>` downloads one file.
@@ -24,7 +24,8 @@ This project serves local files through an authenticated HTTP interface. Every r
 - Unauthenticated `/` and `/index.html` requests redirect to `/login.html?return=<encoded-directory-URL>`; the directory URL is rebuilt from only the `path` query parameter. Other protected static pages redirect to `/login.html`. Login accepts only a same-origin root or index return entry and rebuilds its directory URL; arbitrary destinations must never be accepted.
 - API failures use JSON `{ "error": "<message>" }`.
 - Directory entries contain `name`, `path`, `dir`, `size`, `modified`, and `mime`. Directories sort first, then entries sort by name ascending.
-- File entries in listings and search results expose `diskPath` for copying. A listing's top-level `diskPath` is the current directory path used by the copy button beside the title. Both use the server's absolute library root and preserve the browsed symlink name.
+- The configured library remains the primary root. Its root listing also exposes the system `/tmp` as a separate `/tmp` directory entry, addressed internally with the `@tmp` path prefix. Operations within that mount use a dedicated `os.Root` opened on `/tmp`, including listing, preview, download, media, HTML resources, upload, search scoped to that directory, and shortcuts. `@tmp/..` must not escape the mount.
+- File entries in listings and search results expose `diskPath` for copying. A listing's top-level `diskPath` is the current directory path used by the copy button beside the title. Both use the absolute path of the filesystem mount containing the entry and preserve the browsed symlink name.
 - Selecting a file or submitting its absolute disk path opens its preview in a new tab. Selecting a directory or submitting its absolute path navigates the current tab. Both use the existing `os.Root` boundary.
 - Text previews are limited to 5 MiB. `.txt` and `.md` files are supported when their content passes the UTF-8/control-character check; UTF-8 text is reported with `content`, `size`, `characters`, `lines`, `mime`, and `truncated`.
 - Markdown previews use the `markdown` preview kind. `GET /api/preview` additionally returns `html`; the renderer must not enable raw HTML and must reject dangerous link protocols. The client may insert only this server-rendered value and must retain escaped source text for the raw view.
@@ -54,7 +55,7 @@ This project serves local files through an authenticated HTTP interface. Every r
 
 ## 5. Good / Base / Bad Cases
 
-- Good: open all local file-system paths via the persistent `os.Root` created for the configured root, then serve from the opened file handle.
+- Good: open every local file-system path via the persistent `os.Root` for its configured or mounted directory, then serve from the opened file handle.
 - Base: return metadata and a download link for unrecognized binary files.
 - Bad: validate a string path with `EvalSymlinks` and later pass that string to `os.Open`, `os.OpenFile`, or `http.ServeFile`; a replacement symlink can escape the root between those steps.
 - Good: render HTML inside the persistent iframe sandbox and serve relative resources using an independently scoped read-only preview credential.
@@ -65,6 +66,7 @@ This project serves local files through an authenticated HTTP interface. Every r
 - Verify unauthenticated API and page behavior, plus login page static assets.
 - Verify root/index login redirects preserve special-character directory paths and drop unrelated query parameters; frontend tests reject external or non-directory return destinations.
 - Verify `..`, absolute paths, unsafe symlinks, and replacement of the configured root cannot read outside files.
+- Verify the root listing exposes `/tmp`, paths under `@tmp` resolve through the dedicated `/tmp` root, and parent traversal cannot leave that mount.
 - Verify an existing upload name returns `409` without changing the original file.
 - Verify small UTF-8 text and configuration files preview, while binary data and files over 5 MiB do not expose full content.
 - Verify HTML/HTM path encoding, resource MIME and relative paths, GET/HEAD behavior, query handling, root/symlink boundaries, isolation headers, cookie-free token access, token rejection by management APIs, logout and expiry revocation. Verify CSS/images/classic scripts and parent/storage isolation in a real browser when available.

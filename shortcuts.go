@@ -220,7 +220,7 @@ func (s *server) directoryShortcuts(w http.ResponseWriter, r *http.Request) {
 		if filePath == "" {
 			filePath = "."
 		}
-		f, err := s.rootFS.Open(filePath)
+		f, err := s.openPath(filePath)
 		if err != nil {
 			writePathError(w, err)
 			return
